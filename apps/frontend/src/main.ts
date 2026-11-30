@@ -9,5 +9,7 @@ import './styles/shell.css'
 import './styles/pages.css'
 import App from './App.vue'
 import router from './router'
+import { initTheme } from './lib/theme'
 
+initTheme()
 createApp(App).use(router).mount('#app')

@@ -90,6 +90,14 @@
   white-space: nowrap;
 }
 
+.account-menu__theme {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+
 .app-main {
   padding-block-end: var(--space-20);
 }

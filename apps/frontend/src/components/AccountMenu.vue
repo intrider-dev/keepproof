@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AppIcon from './AppIcon.vue'
 import { appStore } from '../stores/app'
+import { setThemePreference, themePreference, type ThemePreference } from '../lib/theme'
 import { initials } from '../lib/people'
 
 const router = useRouter()
@@ -10,10 +11,18 @@ const open = ref(false)
 const trigger = ref<HTMLButtonElement | null>(null)
 const menu = ref<HTMLElement | null>(null)
 
+const themes: Array<{ value: ThemePreference; label: string }> = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'Auto' },
+]
+
 const householdLabel = computed(() => appStore.state.user.householdName || 'Household')
 
 const focusable = (): HTMLElement[] =>
-  Array.from(menu.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+  Array.from(
+    menu.value?.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]') ?? [],
+  )
 
 const close = (returnFocus = true): void => {
   open.value = false
@@ -128,6 +137,22 @@ const signOut = async (): Promise<void> => {
         <RouterLink class="c-menu__item" role="menuitem" to="/app/privacy" @click="close(false)">
           <AppIcon name="shield" :size="16" /> Privacy
         </RouterLink>
+      </div>
+      <div class="c-menu__group account-menu__theme" role="group" aria-labelledby="theme-label">
+        <span id="theme-label" class="t-body-md">Theme</span>
+        <span class="c-segment">
+          <button
+            v-for="theme in themes"
+            :key="theme.value"
+            class="c-segment__item"
+            type="button"
+            role="menuitemradio"
+            :aria-checked="themePreference === theme.value"
+            @click="setThemePreference(theme.value)"
+          >
+            {{ theme.label }}
+          </button>
+        </span>
       </div>
       <div class="c-menu__group" role="group">
         <button class="c-menu__item" type="button" role="menuitem" @click="signOut">

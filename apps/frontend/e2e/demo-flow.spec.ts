@@ -97,6 +97,19 @@ test('primary SPA navigation renders every destination and the logo returns to t
   expect(pageErrors).toEqual([])
 })
 
+test('theme switches from the account menu without a reload', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.includes('mobile'), 'The account menu is covered on desktop.')
+  await openDemo(page)
+
+  await page.getByRole('button', { name: 'Morgan household' }).click()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+
+  await page.getByRole('menuitemradio', { name: 'Light' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  expect(await page.evaluate(() => window.localStorage.getItem('keepproof-theme'))).toBe('light')
+})
+
 test('search finds a purchase from anywhere with Ctrl K', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.includes('mobile'), 'Keyboard shortcut is a desktop affordance.')
   await openDemo(page)
