@@ -124,3 +124,21 @@ test('privacy export works and deleting a shared household is blocked until it i
   await page.getByRole('button', { name: 'Delete account' }).click()
   await expect(page.getByText('Your account and its data were deleted.')).toBeVisible()
 })
+
+test('a hand-entered purchase can wait as a draft before it is tracked', async ({ page }) => {
+  await openDemo(page)
+  await page.getByRole('link', { name: 'Add purchase' }).filter({ visible: true }).first().click()
+  await page.getByRole('link', { name: 'Enter manually' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Enter a purchase' })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Store', exact: true }).fill('Riverside Garden')
+  await page.getByLabel('Total paid').fill('34.00')
+  await page.getByLabel('Item', { exact: true }).fill('Garden hose reel')
+  await page.getByRole('button', { name: 'Save as draft' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Purchases', level: 1 })).toBeVisible()
+  const row = page.getByRole('row', { name: /Garden hose reel/ })
+  await expect(row.getByText('Draft')).toBeVisible()
+  await row.getByRole('link').click()
+  await expect(page.getByText('This purchase is a draft.')).toBeVisible()
+})

@@ -9,6 +9,7 @@ import { ApiProblem } from '../lib/api'
 import { addPeriod } from '../lib/dates'
 import { remindersSentence } from '../lib/deadlines'
 import { formatDate, formatShortWeekday, pluralize } from '../lib/format'
+import { minorToDecimal } from '../lib/money'
 import { openOriginalReceipt, readableError } from '../lib/purchase-actions'
 import { appStore } from '../stores/app'
 import type { ExtractionField } from '../types'
@@ -19,11 +20,31 @@ const router = useRouter()
 const document = computed(() => appStore.documentById(String(route.params.documentId)))
 const values = reactive<Record<string, string>>({})
 const errors = ref<ValidationErrors>({})
-const busy = ref(false)
+const busy = ref<'save' | 'draft' | null>(null)
 const requestError = ref('')
 const activeKey = ref<ExtractionField['key']>('total')
 
 for (const field of document.value?.fields ?? []) values[field.key] = field.value
+
+// Reopening a saved draft continues from the values the person already corrected.
+const draft = computed(() => {
+  const purchase = document.value ? appStore.purchaseById(document.value.purchaseId) : undefined
+  return purchase?.status === 'draft' ? purchase : undefined
+})
+if (draft.value) {
+  const purchase = draft.value
+  values.merchant = purchase.merchant
+  values.purchaseDate = purchase.purchaseDate
+  values.orderNumber = purchase.orderNumber
+  values.currency = purchase.currency
+  values.total = minorToDecimal(purchase.totalMinor, purchase.currency)
+  values.country = purchase.countryCode ?? values.country ?? ''
+  values.itemName = purchase.items[0]?.name ?? values.itemName ?? ''
+  values.returnPeriod =
+    purchase.returnTerms?.unit === 'days' ? String(purchase.returnTerms.quantity) : ''
+  values.warrantyPeriod =
+    purchase.warrantyTerms?.unit === 'months' ? String(purchase.warrantyTerms.quantity) : ''
+}
 
 const fieldFor = (key: ExtractionField['key']): ExtractionField | undefined =>
   document.value?.fields.find((field) => field.key === key)
@@ -100,7 +121,7 @@ const preview = computed(() => {
   }
 })
 
-const submit = async (): Promise<void> => {
+const submit = async (asDraft = false): Promise<void> => {
   if (busy.value || !document.value) return
   errors.value = validateExtraction(values)
   if (Object.keys(errors.value).length) {
@@ -109,11 +130,13 @@ const submit = async (): Promise<void> => {
     return
   }
 
-  busy.value = true
+  busy.value = asDraft ? 'draft' : 'save'
   requestError.value = ''
   try {
-    const purchaseId = await appStore.confirmExtraction(document.value.id, values)
-    await router.push(`/app/purchases/${purchaseId}`)
+    const purchaseId = await appStore.confirmExtraction(document.value.id, values, {
+      draft: asDraft,
+    })
+    await router.push(asDraft ? '/app/purchases' : `/app/purchases/${purchaseId}`)
   } catch (error) {
     requestError.value =
       error instanceof ApiProblem
@@ -122,7 +145,7 @@ const submit = async (): Promise<void> => {
           ? error.message
           : 'The purchase could not be saved.'
   } finally {
-    busy.value = false
+    busy.value = null
   }
 }
 
@@ -194,7 +217,11 @@ const openOriginal = async (): Promise<void> => {
         </p>
       </section>
 
-      <form class="review-page__form" novalidate @submit.prevent="submit">
+      <form class="review-page__form" novalidate @submit.prevent="submit()">
+        <p v-if="draft" class="c-banner" role="status">
+          <AppIcon name="pencil" />
+          <span>You saved this as a draft. Nothing is tracked until you save the purchase.</span>
+        </p>
         <section class="c-section" aria-labelledby="review-purchase">
           <div class="c-section__header">
             <h2 id="review-purchase" class="c-section__title">Purchase</h2>
@@ -306,13 +333,22 @@ const openOriginal = async (): Promise<void> => {
           <div class="track-card__footer">
             <p class="t-body-sm t-secondary">You can change any of this later.</p>
             <button
+              class="c-button c-button--ghost"
+              type="button"
+              :disabled="busy !== null"
+              :aria-busy="busy === 'draft'"
+              @click="submit(true)"
+            >
+              {{ busy === 'draft' ? 'Saving…' : 'Save as draft' }}
+            </button>
+            <button
               class="c-button c-button--primary"
               type="submit"
-              :disabled="busy"
-              :aria-busy="busy"
+              :disabled="busy !== null"
+              :aria-busy="busy === 'save'"
             >
-              <AppIcon v-if="busy" name="loader-circle" />
-              {{ busy ? 'Saving…' : 'Save purchase' }}
+              <AppIcon v-if="busy === 'save'" name="loader-circle" />
+              {{ busy === 'save' ? 'Saving…' : 'Save purchase' }}
             </button>
           </div>
         </section>

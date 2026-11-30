@@ -265,6 +265,73 @@ describe('connected application store', () => {
     expect(fetchMock).toHaveBeenCalledTimes(6)
   })
 
+  it('saves a receipt review as a draft without spending the final confirmation key', async () => {
+    resetCsrfForTests()
+    document.cookie = 'XSRF-TOKEN=draft-csrf-token; path=/'
+    appStore.startDemo()
+    appStore.state.demoMode = false
+    appStore.state.user.householdId = verifiedUser.data.households[0]!.id
+    appStore.state.user.emailVerified = true
+    const documentId = '01K00000000000000000000004'
+    const purchaseId = '01K00000000000000000000003'
+    const requests: Array<{ url: string; method: string; init: RequestInit | undefined }> = []
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      requests.push({ url, method: init?.method ?? 'GET', init })
+      if (url.endsWith('/sanctum/csrf-cookie')) return new Response(null, { status: 204 })
+      if (url.includes('/confirmation')) {
+        return jsonResponse({ data: { id: documentId, purchase_id: purchaseId, purchase: null } })
+      }
+      if (url.includes('/households?')) return jsonResponse({ data: verifiedUser.data.households })
+      if (url.endsWith('/notification-preferences')) {
+        return jsonResponse({
+          data: {
+            in_app_enabled: true,
+            email_enabled: true,
+            return_intervals: [7, 3, 1],
+            warranty_intervals: [30],
+            quiet_hours_start: null,
+            quiet_hours_end: null,
+            timezone: 'America/New_York',
+          },
+        })
+      }
+      if (url.endsWith('/dashboard')) {
+        return jsonResponse({ data: { needs_review: [], scheduled_reminders: [] } })
+      }
+      return jsonResponse({ data: [] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await appStore.confirmExtraction(
+      documentId,
+      {
+        merchant: 'Harbor Hardware',
+        purchaseDate: '2026-07-20',
+        orderNumber: '',
+        currency: 'USD',
+        country: 'US',
+        total: '48.90',
+        itemName: 'Cordless drill',
+        returnPeriod: '30',
+        warrantyPeriod: '',
+      },
+      { draft: true },
+    )
+
+    const confirmation = requests.find((request) => request.url.includes('/confirmation'))
+    expect(confirmation?.method).toBe('PUT')
+    const headers = new Headers(confirmation?.init?.headers)
+    expect(headers.get('Idempotency-Key')).toMatch(new RegExp(`^draft-${documentId}-\\d+$`))
+    const body = JSON.parse(String(confirmation?.init?.body)) as Record<string, unknown>
+    expect(body.save_as_draft).toBe(true)
+    expect(body.warranty_period_quantity).toBeNull()
+    expect(body.warranty_period_unit).toBeNull()
+    expect(appStore.toast.value?.message).toBe(
+      'Draft saved. Nothing is tracked until you save the purchase.',
+    )
+  })
+
   it('does not load protected household data before email verification', async () => {
     const fetchMock = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetchMock)

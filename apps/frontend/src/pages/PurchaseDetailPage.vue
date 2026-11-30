@@ -73,6 +73,14 @@ const countdown = (deadline: Deadline): { value: number; unit: string } => {
   return { value: days, unit: days === 1 ? 'day left' : 'days left' }
 }
 
+// A draft from a receipt is finished on the review screen; a hand-entered one in the form.
+const finishLink = computed(() => {
+  const item = purchase.value
+  if (!item) return '/app/purchases'
+  const document = appStore.state.documents.find((candidate) => candidate.purchaseId === item.id)
+  return document ? `/app/review/${document.id}` : `/app/purchases/${item.id}/edit`
+})
+
 const deadlines = computed(() =>
   [purchase.value?.returnDeadline, purchase.value?.warrantyDeadline].filter(
     (deadline): deadline is Deadline => Boolean(deadline),
@@ -218,7 +226,20 @@ const confirmDeleteOriginal = async (): Promise<void> => {
 
     <div class="l-workspace purchase-page__workspace">
       <div class="purchase-page__main">
-        <KpBadge v-if="purchase.status === 'needs_review'" tone="attention">
+        <p v-if="purchase.status === 'draft'" class="c-banner c-banner--attention" role="status">
+          <AppIcon name="pencil" />
+          <span class="c-banner__body">
+            <strong>This purchase is a draft.</strong>
+            <span>
+              The dates below are a preview. KeepProof starts tracking them and sends reminders once
+              you save the purchase.
+            </span>
+          </span>
+          <RouterLink class="c-button c-button--secondary c-button--sm" :to="finishLink">
+            Finish
+          </RouterLink>
+        </p>
+        <KpBadge v-else-if="purchase.status === 'needs_review'" tone="attention">
           Waiting for your review
         </KpBadge>
 

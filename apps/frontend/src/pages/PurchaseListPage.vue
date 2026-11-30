@@ -106,6 +106,7 @@ interface StatusView {
 }
 
 const statusFor = (purchase: Purchase): StatusView => {
+  if (purchase.status === 'draft') return { label: 'Draft' }
   if (purchase.status === 'needs_review') {
     const state = purchase.document?.state
     if (state === 'failed' || state === 'quarantined')
@@ -126,7 +127,7 @@ const statusFor = (purchase: Purchase): StatusView => {
 }
 
 const rowLink = (purchase: Purchase): string => {
-  const reviewId = purchase.status === 'needs_review' ? reviewDocumentId(purchase) : undefined
+  const reviewId = purchase.status !== 'active' ? reviewDocumentId(purchase) : undefined
   return reviewId ? `/app/review/${reviewId}` : `/app/purchases/${purchase.id}`
 }
 </script>

@@ -109,7 +109,9 @@ const form = reactive({
 const errors = ref<ValidationErrors>({})
 const apiErrors = ref<Record<string, string[]>>({})
 const requestError = ref('')
-const busy = ref(false)
+const busy = ref<'save' | 'draft' | null>(null)
+// Drafts stay drafts until saved for real; an active purchase can't go back to draft.
+const canDraft = computed(() => !editing.value || existing.value?.status === 'draft')
 const moreOpen = ref(
   Boolean(source?.notes || form.manualReturnDeadline || form.manualWarrantyDeadline),
 )
@@ -204,7 +206,7 @@ const focusFirstError = (): void => {
   })
 }
 
-const submit = async (): Promise<void> => {
+const submit = async (asDraft = false): Promise<void> => {
   if (busy.value) return
   form.currency = form.currency.trim().toUpperCase()
   errors.value = validateManualPurchase(validationDraft())
@@ -246,6 +248,7 @@ const submit = async (): Promise<void> => {
     manual_warranty_deadline: form.manualWarrantyDeadline || null,
     manual_warranty_reason: form.manualWarrantyReason.trim() || null,
     notes: form.notes.trim() || null,
+    save_as_draft: asDraft,
     items: form.items.map((item) => ({
       name: item.name.trim(),
       quantity: Number.parseInt(item.quantity, 10),
@@ -256,13 +259,13 @@ const submit = async (): Promise<void> => {
     })),
   }
 
-  busy.value = true
+  busy.value = asDraft ? 'draft' : 'save'
   try {
     const purchaseId =
       editing.value && existing.value
         ? await appStore.replacePurchase(existing.value.id, input)
         : await appStore.createManualPurchase(input)
-    await router.push(`/app/purchases/${purchaseId}`)
+    await router.push(asDraft ? '/app/purchases' : `/app/purchases/${purchaseId}`)
   } catch (error) {
     if (error instanceof ApiProblem) {
       apiErrors.value = error.problem.errors ?? {}
@@ -272,7 +275,7 @@ const submit = async (): Promise<void> => {
       requestError.value = 'The purchase could not be saved. Please try again.'
     }
   } finally {
-    busy.value = false
+    busy.value = null
   }
 }
 </script>
@@ -301,7 +304,7 @@ const submit = async (): Promise<void> => {
       "
     />
 
-    <form class="l-workspace manual-page__workspace" novalidate @submit.prevent="submit">
+    <form class="l-workspace manual-page__workspace" novalidate @submit.prevent="submit()">
       <div class="manual-page__form">
         <section class="c-section" aria-labelledby="manual-purchase">
           <div class="c-section__header">
@@ -697,13 +700,29 @@ const submit = async (): Promise<void> => {
               Cancel
             </RouterLink>
             <button
+              v-if="canDraft"
+              class="c-button c-button--ghost"
+              type="button"
+              :disabled="busy !== null"
+              :aria-busy="busy === 'draft'"
+              @click="submit(true)"
+            >
+              {{ busy === 'draft' ? 'Saving…' : 'Save as draft' }}
+            </button>
+            <button
               class="c-button c-button--primary"
               type="submit"
-              :disabled="busy"
-              :aria-busy="busy"
+              :disabled="busy !== null"
+              :aria-busy="busy === 'save'"
             >
-              <AppIcon v-if="busy" name="loader-circle" />
-              {{ busy ? 'Saving…' : editing ? 'Save changes' : 'Save purchase' }}
+              <AppIcon v-if="busy === 'save'" name="loader-circle" />
+              {{
+                busy === 'save'
+                  ? 'Saving…'
+                  : editing && existing?.status !== 'draft'
+                    ? 'Save changes'
+                    : 'Save purchase'
+              }}
             </button>
           </div>
         </section>

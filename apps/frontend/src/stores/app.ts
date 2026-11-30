@@ -291,13 +291,17 @@ const createSyntheticUpload = (): string => {
   return 'document-upload'
 }
 
-const confirmDemoExtraction = (documentId: string, values: Record<string, string>): string => {
+const confirmDemoExtraction = (
+  documentId: string,
+  values: Record<string, string>,
+  draft = false,
+): string => {
   const document = documentById(documentId)
   if (!document) throw new Error('Document not found')
   const purchase = purchaseById(document.purchaseId)
   if (!purchase) throw new Error('Purchase not found')
 
-  purchase.status = 'active'
+  purchase.status = draft ? 'draft' : 'active'
   purchase.merchant = values.merchant ?? purchase.merchant
   purchase.purchaseDate = values.purchaseDate ?? purchase.purchaseDate
   purchase.orderNumber = values.orderNumber ?? ''
@@ -322,6 +326,11 @@ const confirmDemoExtraction = (documentId: string, values: Record<string, string
   purchase.warrantyDeadline = purchase.warrantyTerms
     ? demoDeadlineFor(purchase.id, 'warranty', purchase.purchaseDate, purchase.warrantyTerms)
     : undefined
+  if (draft) {
+    showToast('Draft saved. Nothing is tracked until you save the purchase.', 'info')
+    return purchase.id
+  }
+
   purchase.activatedAt = new Date().toISOString()
   purchase.document = {
     id: document.id,
@@ -441,8 +450,17 @@ const buildDemoPurchase = (id: string, input: PurchaseInput): Purchase => {
 
 const createDemoManualPurchase = (input: PurchaseInput): string => {
   const purchase = buildDemoPurchase(`purchase-manual-${Date.now()}`, input)
+  if (input.save_as_draft) {
+    purchase.status = 'draft'
+    purchase.activatedAt = null
+  }
   state.purchases.unshift(purchase)
-  showToast('Purchase added. Its deadlines are active.')
+  showToast(
+    input.save_as_draft
+      ? 'Draft saved. Nothing is tracked until you save the purchase.'
+      : 'Purchase added. Its deadlines are active.',
+    input.save_as_draft ? 'info' : 'success',
+  )
   return purchase.id
 }
 
@@ -832,8 +850,10 @@ const optionalWholeNumber = (value: string | undefined): number | null => {
 const confirmExtraction = async (
   documentId: string,
   values: Record<string, string>,
+  options: { draft?: boolean } = {},
 ): Promise<string> => {
-  if (state.demoMode) return confirmDemoExtraction(documentId, values)
+  const draft = options.draft ?? false
+  if (state.demoMode) return confirmDemoExtraction(documentId, values, draft)
   if (!state.user.householdId) throw new Error('No household is selected.')
 
   const totalMinor = parseMoneyToMinor(values.total ?? '', values.currency ?? '')
@@ -842,7 +862,10 @@ const confirmExtraction = async (
     `/households/${state.user.householdId}/documents/${documentId}/confirmation`,
     {
       method: 'PUT',
-      headers: { 'Idempotency-Key': `confirm-${documentId}` },
+      // Drafts may be saved many times, so each save gets its own key; the final save keeps one.
+      headers: {
+        'Idempotency-Key': draft ? `draft-${documentId}-${Date.now()}` : `confirm-${documentId}`,
+      },
       body: JSON.stringify({
         merchant: values.merchant,
         purchase_date: values.purchaseDate,
@@ -867,13 +890,19 @@ const confirmExtraction = async (
             serial_number: null,
           },
         ],
+        save_as_draft: draft,
       }),
     },
   )
 
   const purchaseId = response.data.purchase?.id ?? response.data.purchase_id
   await hydrateRemoteWorkspace()
-  showToast('Purchase saved. Its deadlines are active.')
+  showToast(
+    draft
+      ? 'Draft saved. Nothing is tracked until you save the purchase.'
+      : 'Purchase saved. Its deadlines are active.',
+    draft ? 'info' : 'success',
+  )
   return purchaseId
 }
 
@@ -889,7 +918,12 @@ const createManualPurchase = async (input: PurchaseInput): Promise<string> => {
     },
   )
   await hydrateRemoteWorkspace()
-  showToast('Purchase added. Its deadlines are active.')
+  showToast(
+    input.save_as_draft
+      ? 'Draft saved. Nothing is tracked until you save the purchase.'
+      : 'Purchase added. Its deadlines are active.',
+    input.save_as_draft ? 'info' : 'success',
+  )
   return response.data.id
 }
 
@@ -1026,6 +1060,10 @@ const replacePurchase = async (purchaseId: string, input: PurchaseInput): Promis
     const existing = state.purchases[index]
     if (!existing) throw new Error('Purchase not found')
     const updated = buildDemoPurchase(purchaseId, input)
+    if (input.save_as_draft) {
+      updated.status = 'draft'
+      updated.activatedAt = null
+    }
     updated.document = existing.document
     updated.documentId = existing.documentId
     updated.documentName = existing.documentName
