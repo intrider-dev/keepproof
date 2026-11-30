@@ -123,6 +123,7 @@ final class ReceiptDocumentController extends Controller
             $request->purchaseData(),
             $request->idempotencyKey(),
             $request->correlationId(),
+            $request->saveAsDraft(),
         );
 
         return new ReceiptDocumentResource($confirmed);

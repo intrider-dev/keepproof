@@ -14,8 +14,11 @@ import type {
 } from '../api/generated'
 import { ApiProblem, apiRequest, createCorrelationId } from '../lib/api'
 import { minorToDecimal, parseMoneyToMinor } from '../lib/money'
+import { addDays, daysUntil, todayIso } from '../lib/dates'
 import {
   defaultNotificationPreferences,
+  demoDeadlineFor,
+  demoTimezone,
   documentFixtures,
   memberFixtures,
   notificationFixtures,
@@ -23,8 +26,11 @@ import {
   scheduledReminderFixtures,
 } from '../demo/fixtures'
 import type {
+  CountingConvention,
   Deadline,
   ExtractionField,
+  PeriodTerms,
+  PeriodUnit,
   HouseholdMember,
   InAppNotification,
   NotificationPreferences,
@@ -41,6 +47,7 @@ const copyNotificationPreferences = (
   inApp: preferences.inApp,
   email: preferences.email,
   reminderDays: [...preferences.reminderDays],
+  warrantyReminderDays: [...preferences.warrantyReminderDays],
   quietHours: preferences.quietHours,
   quietFrom: preferences.quietFrom,
   quietUntil: preferences.quietUntil,
@@ -54,9 +61,8 @@ const mapNotificationPreferences = (
   return {
     inApp: preferences.in_app_enabled,
     email: preferences.email_enabled,
-    reminderDays: [
-      ...new Set([...preferences.return_intervals, ...preferences.warranty_intervals]),
-    ].sort((left, right) => right - left),
+    reminderDays: [...preferences.return_intervals].sort((left, right) => right - left),
+    warrantyReminderDays: [...preferences.warranty_intervals].sort((left, right) => right - left),
     quietHours,
     quietFrom: preferences.quiet_hours_start ?? '22:00',
     quietUntil: preferences.quiet_hours_end ?? '07:00',
@@ -74,7 +80,7 @@ const state = reactive({
     emailVerified: true,
     householdId: '',
     householdName: 'Morgan household',
-    timezone: 'America/New_York',
+    timezone: demoTimezone,
   },
   purchases: clone(purchaseFixtures),
   documents: clone(documentFixtures),
@@ -84,10 +90,14 @@ const state = reactive({
   preferences: clone(defaultNotificationPreferences),
 })
 
-const toast = ref<{ message: string; tone: 'success' | 'info' } | null>(null)
+export type ToastTone = 'success' | 'info' | 'danger'
+
+const lastSyncedAt = ref(0)
+
+const toast = ref<{ message: string; tone: ToastTone } | null>(null)
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
-const showToast = (message: string, tone: 'success' | 'info' = 'success'): void => {
+const showToast = (message: string, tone: ToastTone = 'success'): void => {
   toast.value = { message, tone }
   if (toastTimer) clearTimeout(toastTimer)
   toastTimer = setTimeout(() => {
@@ -115,7 +125,7 @@ const startDemo = (): void => {
   state.user.emailVerified = true
   state.user.householdId = 'demo-household'
   state.user.householdName = 'Morgan household'
-  state.user.timezone = 'America/New_York'
+  state.user.timezone = demoTimezone
 }
 
 const clearSession = (): void => {
@@ -135,6 +145,7 @@ const clearSession = (): void => {
   state.notifications = []
   state.scheduledReminders = []
   state.preferences = clone(defaultNotificationPreferences)
+  lastSyncedAt.value = 0
   toast.value = null
   if (toastTimer) clearTimeout(toastTimer)
   toastTimer = undefined
@@ -161,24 +172,25 @@ const documentById = (id: string): ReceiptDocument | undefined =>
 const createSyntheticUpload = (): string => {
   state.purchases = state.purchases.filter((purchase) => purchase.id !== 'purchase-upload')
   state.documents = state.documents.filter((document) => document.id !== 'document-upload')
+  const uploadDate = addDays(todayIso(state.user.timezone), -1)
 
   const fields: ExtractionField[] = [
     {
       key: 'merchant',
-      label: 'Merchant',
+      label: 'Store',
       value: 'Evergreen Market',
       normalizedValue: 'Evergreen Market',
       confidence: 0.98,
-      source: 'Receipt header',
+      source: 'Receipt heading',
       errors: [],
     },
     {
       key: 'purchaseDate',
       label: 'Purchase date',
-      value: '2026-07-18',
-      normalizedValue: '2026-07-18',
+      value: uploadDate,
+      normalizedValue: uploadDate,
       confidence: 0.95,
-      source: 'Header · line 2',
+      source: 'Purchase date line',
       errors: [],
       type: 'date',
     },
@@ -188,7 +200,7 @@ const createSyntheticUpload = (): string => {
       value: 'EM-1049',
       normalizedValue: 'EM-1049',
       confidence: 0.91,
-      source: 'Header · line 3',
+      source: 'Receipt line',
       errors: [],
     },
     {
@@ -202,16 +214,16 @@ const createSyntheticUpload = (): string => {
     },
     {
       key: 'country',
-      label: 'Country or region',
+      label: 'Bought in',
       value: 'US',
       normalizedValue: 'US',
-      confidence: 0.7,
-      source: 'Demo default',
-      errors: ['Confirm the country or region where the purchase was made.'],
+      confidence: 0.92,
+      source: 'Household settings',
+      errors: [],
     },
     {
       key: 'total',
-      label: 'Total',
+      label: 'Total paid',
       value: '64.50',
       normalizedValue: '64.50',
       confidence: 0.94,
@@ -225,42 +237,45 @@ const createSyntheticUpload = (): string => {
       value: 'Travel coffee press',
       normalizedValue: 'Travel coffee press',
       confidence: 0.92,
-      source: 'Item line 1',
+      source: 'Line before the quantity',
       errors: [],
     },
     {
       key: 'returnPeriod',
-      label: 'Return period',
-      value: '30 days',
-      normalizedValue: 'P30D',
+      label: 'Return window',
+      value: '30',
+      normalizedValue: '30',
       confidence: 0.82,
-      source: 'Footer policy',
+      source: 'Return policy line',
       errors: ['Confirm that the store policy applies to this item.'],
+      inputMode: 'numeric',
     },
     {
       key: 'warrantyPeriod',
-      label: 'Warranty period',
-      value: '12 months',
-      normalizedValue: 'P12M',
+      label: 'Warranty',
+      value: '12',
+      normalizedValue: '12',
       confidence: 0.8,
-      source: 'Footer policy',
+      source: 'Warranty line',
       errors: ['Confirm against the manufacturer documentation if available.'],
+      inputMode: 'numeric',
     },
   ]
 
   state.purchases.unshift({
     id: 'purchase-upload',
     status: 'needs_review',
-    merchant: 'Receipt awaiting review',
-    purchaseDate: '2026-07-18',
+    merchant: 'Evergreen Market',
+    purchaseDate: uploadDate,
     orderNumber: '',
     currency: 'USD',
     totalMinor: 6450,
     country: 'United States',
     notes: '',
-    items: [{ id: 'item-upload', name: 'Unconfirmed item', quantity: 1, unitPriceMinor: 6450 }],
+    items: [{ id: 'item-upload', name: 'Travel coffee press', quantity: 1, unitPriceMinor: 6450 }],
     documentId: 'document-upload',
     documentName: 'synthetic-evergreen-receipt.png',
+    createdAt: new Date().toISOString(),
   })
   state.documents.unshift({
     id: 'document-upload',
@@ -268,56 +283,66 @@ const createSyntheticUpload = (): string => {
     filename: 'synthetic-evergreen-receipt.png',
     state: 'needs_review',
     localOnly: true,
+    mimeType: 'image/png',
+    createdAt: new Date().toISOString(),
     fields,
   })
 
   return 'document-upload'
 }
 
-const confirmDemoExtraction = (documentId: string, values: Record<string, string>): string => {
+const confirmDemoExtraction = (
+  documentId: string,
+  values: Record<string, string>,
+  draft = false,
+): string => {
   const document = documentById(documentId)
   if (!document) throw new Error('Document not found')
   const purchase = purchaseById(document.purchaseId)
   if (!purchase) throw new Error('Purchase not found')
 
-  purchase.status = 'active'
+  purchase.status = draft ? 'draft' : 'active'
   purchase.merchant = values.merchant ?? purchase.merchant
   purchase.purchaseDate = values.purchaseDate ?? purchase.purchaseDate
   purchase.orderNumber = values.orderNumber ?? ''
   purchase.currency = values.currency ?? purchase.currency
-  purchase.country = values.country ?? purchase.country
+  purchase.countryCode = values.country ?? purchase.countryCode
+  purchase.country = countryName(values.country ?? purchase.countryCode ?? 'US')
   purchase.totalMinor = parseMoneyToMinor(values.total ?? '', values.currency ?? '') ?? 0
   purchase.items = [
     {
       id: `item-${purchase.id}`,
-      name: values.itemName ?? 'Purchased item',
+      name: values.itemName || 'Purchased item',
       quantity: 1,
       unitPriceMinor: purchase.totalMinor,
     },
   ]
-  purchase.returnDeadline = {
-    id: `deadline-${purchase.id}-return`,
-    type: 'return',
-    dueOn: '2026-08-17',
-    daysLeft: 28,
-    urgency: 'upcoming',
-    rule: values.returnPeriod || '30 calendar days',
-    explanation:
-      'The confirmed 30-day return period starts from the purchase date and ends on August 17.',
-    reminders: [7, 3, 1],
+  // A period missing from the receipt stays missing; nothing is guessed.
+  purchase.returnTerms = optionalDemoTerms(values.returnPeriod, 'days')
+  purchase.warrantyTerms = optionalDemoTerms(values.warrantyPeriod, 'months')
+  purchase.returnDeadline = purchase.returnTerms
+    ? demoDeadlineFor(purchase.id, 'return', purchase.purchaseDate, purchase.returnTerms)
+    : undefined
+  purchase.warrantyDeadline = purchase.warrantyTerms
+    ? demoDeadlineFor(purchase.id, 'warranty', purchase.purchaseDate, purchase.warrantyTerms)
+    : undefined
+  if (draft) {
+    showToast('Draft saved. Nothing is tracked until you save the purchase.', 'info')
+    return purchase.id
   }
-  purchase.warrantyDeadline = {
-    id: `deadline-${purchase.id}-warranty`,
-    type: 'warranty',
-    dueOn: '2027-07-18',
-    daysLeft: 363,
-    urgency: 'later',
-    rule: values.warrantyPeriod || '12 calendar months',
-    explanation: 'The confirmed warranty period ends 12 calendar months after purchase.',
-    reminders: [30, 7],
+
+  purchase.activatedAt = new Date().toISOString()
+  purchase.document = {
+    id: document.id,
+    filename: document.filename,
+    mimeType: document.mimeType ?? 'image/png',
+    sizeBytes: 182_400,
+    retainOriginal: true,
+    state: 'ready',
+    processedAt: new Date().toISOString(),
   }
   document.state = 'ready'
-  showToast('Purchase confirmed. Your deadlines are now active.')
+  showToast('Purchase saved. Its deadlines are active.')
   return purchase.id
 }
 
@@ -367,58 +392,32 @@ const deleteDemoAccount = (): void => {
   state.demoMode = false
 }
 
-const addDemoPeriod = (
-  isoDate: string,
-  quantity: number,
-  unit: 'days' | 'months' | 'years',
-): string => {
-  const [year, month, day] = isoDate.split('-').map(Number)
-  if (!year || !month || !day) return isoDate
-
-  if (unit === 'days') {
-    const date = new Date(Date.UTC(year, month - 1, day + quantity))
-    return date.toISOString().slice(0, 10)
-  }
-
-  const monthOffset = unit === 'years' ? quantity * 12 : quantity
-  const targetMonth = month - 1 + monthOffset
-  const targetYear = year + Math.floor(targetMonth / 12)
-  const normalizedMonth = ((targetMonth % 12) + 12) % 12
-  const lastDay = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate()
-  return new Date(Date.UTC(targetYear, normalizedMonth, Math.min(day, lastDay)))
-    .toISOString()
-    .slice(0, 10)
+const optionalDemoTerms = (value: string | undefined, unit: PeriodUnit): PeriodTerms | null => {
+  const quantity = optionalWholeNumber(value)
+  return quantity ? { quantity, unit, countingConvention: 'purchase_day_exclusive' } : null
 }
 
-const demoDeadline = (
-  purchaseId: string,
-  kind: Deadline['type'],
-  purchaseDate: string,
+const inputTerms = (
   quantity: number | null | undefined,
-  unit: 'days' | 'months' | 'years' | null | undefined,
-): Deadline | undefined => {
-  if (!quantity || !unit) return undefined
-  const dueOn = addDemoPeriod(purchaseDate, quantity, unit)
-  const due = Date.parse(`${dueOn}T00:00:00Z`)
-  const today = new Date()
-  const startOfToday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  const daysLeft = Math.ceil((due - startOfToday) / 86_400_000)
+  unit: PeriodUnit | null | undefined,
+  countingConvention: CountingConvention | undefined,
+): PeriodTerms | null =>
+  quantity && unit
+    ? { quantity, unit, countingConvention: countingConvention ?? 'purchase_day_exclusive' }
+    : null
 
+const buildDemoPurchase = (id: string, input: PurchaseInput): Purchase => {
+  const returnTerms = inputTerms(
+    input.return_period_quantity,
+    input.return_period_unit,
+    input.return_counting_convention,
+  )
+  const warrantyTerms = inputTerms(
+    input.warranty_period_quantity,
+    input.warranty_period_unit,
+    input.warranty_counting_convention,
+  )
   return {
-    id: `deadline-${purchaseId}-${kind}`,
-    type: kind,
-    dueOn,
-    daysLeft,
-    urgency: deadlineUrgency(daysLeft),
-    rule: `${quantity} calendar ${unit}`,
-    explanation: 'Synthetic demo preview. The connected API returns the authoritative rule trace.',
-    reminders: kind === 'return' ? [7, 3, 1] : [30, 7],
-  }
-}
-
-const createDemoManualPurchase = (input: PurchaseInput): string => {
-  const id = `purchase-manual-${Date.now()}`
-  const purchase: Purchase = {
     id,
     status: 'active',
     merchant: input.merchant,
@@ -427,31 +426,42 @@ const createDemoManualPurchase = (input: PurchaseInput): string => {
     currency: input.currency,
     totalMinor: input.total_minor,
     country: countryName(input.country_region),
+    countryCode: input.country_region,
     notes: input.notes ?? '',
     items: input.items.map((item, index) => ({
       id: `item-${id}-${index + 1}`,
       name: item.name,
       quantity: item.quantity,
       unitPriceMinor: item.unit_price_minor ?? 0,
+      serialNumber: item.serial_number ?? null,
     })),
-    returnDeadline: demoDeadline(
-      id,
-      'return',
-      input.purchase_date,
-      input.return_period_quantity,
-      input.return_period_unit,
-    ),
-    warrantyDeadline: demoDeadline(
-      id,
-      'warranty',
-      input.purchase_date,
-      input.warranty_period_quantity,
-      input.warranty_period_unit,
-    ),
+    returnTerms,
+    warrantyTerms,
+    returnDeadline: returnTerms
+      ? demoDeadlineFor(id, 'return', input.purchase_date, returnTerms)
+      : undefined,
+    warrantyDeadline: warrantyTerms
+      ? demoDeadlineFor(id, 'warranty', input.purchase_date, warrantyTerms)
+      : undefined,
+    activatedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  }
+}
+
+const createDemoManualPurchase = (input: PurchaseInput): string => {
+  const purchase = buildDemoPurchase(`purchase-manual-${Date.now()}`, input)
+  if (input.save_as_draft) {
+    purchase.status = 'draft'
+    purchase.activatedAt = null
   }
   state.purchases.unshift(purchase)
-  showToast('Synthetic manual purchase added.')
-  return id
+  showToast(
+    input.save_as_draft
+      ? 'Draft saved. Nothing is tracked until you save the purchase.'
+      : 'Purchase added. Its deadlines are active.',
+    input.save_as_draft ? 'info' : 'success',
+  )
+  return purchase.id
 }
 
 type SessionUserResponse = UserResponse
@@ -501,10 +511,8 @@ const deadlineUrgency = (daysLeft: number): Deadline['urgency'] => {
 }
 
 const mapDeadline = (deadline: ApiDeadline): Deadline => {
-  const due = Date.parse(`${deadline.due_on}T00:00:00Z`)
-  const today = new Date()
-  const startOfToday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  const daysLeft = Math.ceil((due - startOfToday) / 86_400_000)
+  // Calendar days in the profile timezone, matching how the engine counts the deadline.
+  const daysLeft = daysUntil(deadline.due_on, state.user.timezone)
 
   return {
     id: deadline.id,
@@ -518,6 +526,24 @@ const mapDeadline = (deadline: ApiDeadline): Deadline => {
         ? `A confirmed manual override sets this deadline to ${deadline.due_on}.`
         : deadline.rule_summary,
     reminders: deadline.reminder_intervals,
+    source: deadline.source,
+  }
+}
+
+const mapTerms = (terms: ApiPurchase['return_terms']): PeriodTerms | null => {
+  if (!terms) return null
+  const quantity = Number(terms.quantity)
+  const unit = terms.unit
+  if (!Number.isInteger(quantity) || (unit !== 'days' && unit !== 'months' && unit !== 'years')) {
+    return null
+  }
+  return {
+    quantity,
+    unit,
+    countingConvention:
+      terms.counting_convention === 'purchase_day_inclusive'
+        ? 'purchase_day_inclusive'
+        : 'purchase_day_exclusive',
   }
 }
 
@@ -544,18 +570,52 @@ const mapPurchase = (purchase: ApiPurchase): Purchase => {
     currency: purchase.currency,
     totalMinor: purchase.total_minor,
     country: countryName(purchase.country_region),
+    countryCode: purchase.country_region,
     notes: purchase.notes ?? '',
     documentId: document?.id,
     documentName: document?.filename,
+    document: document
+      ? {
+          id: document.id,
+          filename: document.filename,
+          mimeType: document.mime_type,
+          sizeBytes: document.size_bytes,
+          retainOriginal: document.retain_original,
+          state: document.state,
+          processedAt: document.processed_at ?? null,
+        }
+      : undefined,
+    returnTerms: mapTerms(purchase.return_terms),
+    warrantyTerms: mapTerms(purchase.warranty_terms),
+    manualReturnReason: purchase.manual_return_reason ?? null,
+    manualWarrantyReason: purchase.manual_warranty_reason ?? null,
+    activatedAt: purchase.activated_at ?? null,
+    createdAt: purchase.created_at ?? null,
     items: purchase.items.map((item) => ({
       id: item.id,
       name: item.name,
       quantity: item.quantity,
       unitPriceMinor: item.unit_price_minor ?? 0,
+      serialNumber: item.serial_number ?? null,
     })),
     returnDeadline: returnDeadline ? mapDeadline(returnDeadline) : undefined,
     warrantyDeadline: warrantyDeadline ? mapDeadline(warrantyDeadline) : undefined,
   }
+}
+
+// Extractor sources look like "ocr:TOTAL" or "ocr:document-heading"; show them as receipt places.
+const describeSource = (source: string): string => {
+  const [kind, label = ''] = source.split(':')
+  if (kind === 'ocr') {
+    if (label === 'document-heading') return 'Read from the receipt heading'
+    if (label === 'line-before-quantity') return 'Read from the item line'
+    return `Read from the ${label.replaceAll('-', ' ')} line`
+  }
+  if (kind === 'llm') return 'Read by the external service you allowed'
+  if (kind === 'fixture') return 'Read from the sample receipt'
+  if (kind === 'derived') return `Worked out from ${label.replaceAll('-', ' ') || 'other fields'}`
+  if (kind === 'manual') return 'Entered by hand'
+  return source
 }
 
 const remoteField = (
@@ -576,22 +636,25 @@ const remoteField = (
     normalizedValue: field?.normalized_value ?? value,
     confidence:
       field?.confidence === null || field?.confidence === undefined ? 0 : Number(field.confidence),
-    source:
-      field?.source.replace('ocr:', 'OCR · ').replace('derived:', 'Derived · ') ?? 'Manual review',
-    errors: field
-      ? field.validation_errors
-      : ['This value was not extracted. Enter it before confirming.'],
+    source: field ? describeSource(field.source) : 'Not on this receipt',
+    errors: field ? field.validation_errors : [],
+    found: Boolean(field && (field.normalized_value ?? field.value)),
     ...options,
   }
 }
 
 const mapDocument = (document: ApiReceiptDocument): ReceiptDocument => {
   const currency = remoteField(document, 'currency', 'currency', 'Currency', 'USD')
-  const total = remoteField(document, 'total_minor', 'total', 'Total', '0.00', {
+  const total = remoteField(document, 'total_minor', 'total', 'Total paid', '', {
     inputMode: 'decimal',
   })
   const totalMinor = Number(total.value)
-  if (Number.isInteger(totalMinor) && totalMinor >= 0 && !total.value.includes('.')) {
+  if (
+    total.value &&
+    Number.isInteger(totalMinor) &&
+    totalMinor >= 0 &&
+    !total.value.includes('.')
+  ) {
     total.value = minorToDecimal(totalMinor, currency.value)
     total.normalizedValue = total.value
   }
@@ -602,24 +665,24 @@ const mapDocument = (document: ApiReceiptDocument): ReceiptDocument => {
     filename: document.filename,
     state: document.state === 'ready' ? 'ready' : 'needs_review',
     localOnly: true,
+    mimeType: document.mime_type,
+    createdAt: document.created_at ?? null,
     fields: [
-      remoteField(document, 'merchant', 'merchant', 'Merchant', ''),
+      remoteField(document, 'merchant', 'merchant', 'Store', ''),
       remoteField(document, 'purchase_date', 'purchaseDate', 'Purchase date', '', {
         type: 'date',
       }),
       remoteField(document, 'receipt_number', 'orderNumber', 'Receipt number', ''),
       currency,
-      remoteField(document, 'country_region', 'country', 'Country or region', 'US'),
+      remoteField(document, 'country_region', 'country', 'Bought in', 'US'),
       total,
       remoteField(document, 'item_name', 'itemName', 'Item', ''),
-      remoteField(document, 'return_period_quantity', 'returnPeriod', 'Return period (days)', '30'),
-      remoteField(
-        document,
-        'warranty_period_quantity',
-        'warrantyPeriod',
-        'Warranty period (months)',
-        '12',
-      ),
+      remoteField(document, 'return_period_quantity', 'returnPeriod', 'Return window', '', {
+        inputMode: 'numeric',
+      }),
+      remoteField(document, 'warranty_period_quantity', 'warrantyPeriod', 'Warranty', '', {
+        inputMode: 'numeric',
+      }),
     ],
   }
 }
@@ -705,6 +768,14 @@ const hydrateRemoteWorkspace = async (): Promise<void> => {
     createdAt: notification.created_at,
   }))
   state.preferences = mapNotificationPreferences(preferences.data)
+  lastSyncedAt.value = Date.now()
+}
+
+/** Re-reads the workspace when the cached copy is older than maxAgeMs (connected mode only). */
+const refreshWorkspace = async (maxAgeMs = 30_000): Promise<void> => {
+  if (state.demoMode || !state.isAuthenticated || !state.user.emailVerified) return
+  if (Date.now() - lastSyncedAt.value < maxAgeMs) return
+  await hydrateRemoteWorkspace()
 }
 
 const activateRemoteSession = async (response: SessionUserResponse): Promise<boolean> => {
@@ -771,16 +842,18 @@ const uploadReceipt = async (file?: File, externalAiConsent = false): Promise<st
   throw new Error('Receipt processing is still pending. Check the review queue in a moment.')
 }
 
-const positiveWholeNumber = (value: string | undefined, fallback: number): number => {
+const optionalWholeNumber = (value: string | undefined): number | null => {
   const parsed = Number.parseInt(value ?? '', 10)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
 }
 
 const confirmExtraction = async (
   documentId: string,
   values: Record<string, string>,
+  options: { draft?: boolean } = {},
 ): Promise<string> => {
-  if (state.demoMode) return confirmDemoExtraction(documentId, values)
+  const draft = options.draft ?? false
+  if (state.demoMode) return confirmDemoExtraction(documentId, values, draft)
   if (!state.user.householdId) throw new Error('No household is selected.')
 
   const totalMinor = parseMoneyToMinor(values.total ?? '', values.currency ?? '')
@@ -789,7 +862,10 @@ const confirmExtraction = async (
     `/households/${state.user.householdId}/documents/${documentId}/confirmation`,
     {
       method: 'PUT',
-      headers: { 'Idempotency-Key': `confirm-${documentId}` },
+      // Drafts may be saved many times, so each save gets its own key; the final save keeps one.
+      headers: {
+        'Idempotency-Key': draft ? `draft-${documentId}-${Date.now()}` : `confirm-${documentId}`,
+      },
       body: JSON.stringify({
         merchant: values.merchant,
         purchase_date: values.purchaseDate,
@@ -798,11 +874,12 @@ const confirmExtraction = async (
         currency: values.currency?.toUpperCase(),
         total_minor: totalMinor,
         country_region: values.country,
-        return_period_quantity: positiveWholeNumber(values.returnPeriod, 30),
-        return_period_unit: 'days',
+        // A period missing from the receipt stays empty instead of being guessed.
+        return_period_quantity: optionalWholeNumber(values.returnPeriod),
+        return_period_unit: optionalWholeNumber(values.returnPeriod) ? 'days' : null,
         return_counting_convention: 'purchase_day_exclusive',
-        warranty_period_quantity: positiveWholeNumber(values.warrantyPeriod, 12),
-        warranty_period_unit: 'months',
+        warranty_period_quantity: optionalWholeNumber(values.warrantyPeriod),
+        warranty_period_unit: optionalWholeNumber(values.warrantyPeriod) ? 'months' : null,
         warranty_counting_convention: 'purchase_day_exclusive',
         notes: null,
         items: [
@@ -813,13 +890,19 @@ const confirmExtraction = async (
             serial_number: null,
           },
         ],
+        save_as_draft: draft,
       }),
     },
   )
 
   const purchaseId = response.data.purchase?.id ?? response.data.purchase_id
   await hydrateRemoteWorkspace()
-  showToast('Purchase confirmed. Your deadlines are now active.')
+  showToast(
+    draft
+      ? 'Draft saved. Nothing is tracked until you save the purchase.'
+      : 'Purchase saved. Its deadlines are active.',
+    draft ? 'info' : 'success',
+  )
   return purchaseId
 }
 
@@ -835,7 +918,12 @@ const createManualPurchase = async (input: PurchaseInput): Promise<string> => {
     },
   )
   await hydrateRemoteWorkspace()
-  showToast('Purchase added. Your deadlines are active.')
+  showToast(
+    input.save_as_draft
+      ? 'Draft saved. Nothing is tracked until you save the purchase.'
+      : 'Purchase added. Its deadlines are active.',
+    input.save_as_draft ? 'info' : 'success',
+  )
   return response.data.id
 }
 
@@ -899,7 +987,7 @@ const updatePreferences = async (preferences: NotificationPreferences): Promise<
       in_app_enabled: preferences.inApp,
       email_enabled: preferences.email,
       return_intervals: preferences.reminderDays,
-      warranty_intervals: preferences.reminderDays,
+      warranty_intervals: preferences.warrantyReminderDays,
       quiet_hours_start: preferences.quietHours ? preferences.quietFrom : null,
       quiet_hours_end: preferences.quietHours ? preferences.quietUntil : null,
     }),
@@ -938,6 +1026,86 @@ const deleteAccount = async (password: string): Promise<void> => {
   clearSession()
 }
 
+const updateProfile = async (profile: {
+  name: string
+  email: string
+  timezone: string
+}): Promise<void> => {
+  if (state.demoMode) {
+    state.user.name = profile.name
+    state.user.email = profile.email
+    state.user.timezone = profile.timezone
+    showToast('Profile saved for this demo session.')
+    return
+  }
+
+  const response = await apiRequest<SessionUserResponse>('/me', {
+    method: 'PATCH',
+    body: JSON.stringify(profile),
+  })
+  applyRemoteUser(response)
+  // Deadlines count days in the profile timezone, so a new timezone needs fresh numbers.
+  await hydrateRemoteWorkspace()
+  showToast('Profile saved.')
+}
+
+const renameHousehold = async (name: string): Promise<void> => {
+  if (state.demoMode) {
+    state.user.householdName = name
+    showToast('Household renamed for this demo session.')
+    return
+  }
+  if (!state.user.householdId) throw new Error('No household is selected.')
+
+  await apiRequest(`/households/${state.user.householdId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  })
+  state.user.householdName = name
+  showToast('Household renamed.')
+}
+
+const deletePurchase = async (purchaseId: string): Promise<void> => {
+  if (!state.demoMode) {
+    if (!state.user.householdId) throw new Error('No household is selected.')
+    await apiRequest<void>(`/households/${state.user.householdId}/purchases/${purchaseId}`, {
+      method: 'DELETE',
+    })
+  }
+  state.purchases = state.purchases.filter((purchase) => purchase.id !== purchaseId)
+  state.documents = state.documents.filter((document) => document.purchaseId !== purchaseId)
+  showToast('Purchase deleted.')
+}
+
+const replacePurchase = async (purchaseId: string, input: PurchaseInput): Promise<string> => {
+  if (state.demoMode) {
+    const index = state.purchases.findIndex((purchase) => purchase.id === purchaseId)
+    const existing = state.purchases[index]
+    if (!existing) throw new Error('Purchase not found')
+    const updated = buildDemoPurchase(purchaseId, input)
+    if (input.save_as_draft) {
+      updated.status = 'draft'
+      updated.activatedAt = null
+    }
+    updated.document = existing.document
+    updated.documentId = existing.documentId
+    updated.documentName = existing.documentName
+    updated.createdAt = existing.createdAt
+    state.purchases.splice(index, 1, updated)
+    showToast('Purchase updated. Deadlines were recalculated.')
+    return purchaseId
+  }
+  if (!state.user.householdId) throw new Error('No household is selected.')
+
+  await apiRequest<PurchaseResponse>(
+    `/households/${state.user.householdId}/purchases/${purchaseId}`,
+    { method: 'PUT', body: JSON.stringify(input) },
+  )
+  await hydrateRemoteWorkspace()
+  showToast('Purchase updated. Deadlines were recalculated.')
+  return purchaseId
+}
+
 const activePurchases = computed(() =>
   state.purchases.filter((purchase) => purchase.status === 'active'),
 )
@@ -961,6 +1129,7 @@ export const appStore = {
   activateRemoteSession,
   restoreSession,
   hydrateRemoteWorkspace,
+  refreshWorkspace,
   showToast,
   purchaseById,
   documentById,
@@ -973,4 +1142,8 @@ export const appStore = {
   updatePreferences,
   markNotificationRead,
   deleteAccount,
+  updateProfile,
+  renameHousehold,
+  deletePurchase,
+  replacePurchase,
 }

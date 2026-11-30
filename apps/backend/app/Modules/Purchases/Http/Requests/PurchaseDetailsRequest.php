@@ -39,6 +39,7 @@ abstract class PurchaseDetailsRequest extends FormRequest
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'items.*.unit_price_minor' => ['nullable', 'integer', 'min:0', 'max:9000000000000000'],
             'items.*.serial_number' => ['nullable', 'string', 'max:160'],
+            'save_as_draft' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -54,5 +55,11 @@ abstract class PurchaseDetailsRequest extends FormRequest
     public function purchaseData(): PurchaseData
     {
         return PurchaseData::fromValidated($this->validated());
+    }
+
+    /** A draft keeps its preview deadlines inactive, so nothing is scheduled until it is saved for real. */
+    public function saveAsDraft(): bool
+    {
+        return $this->boolean('save_as_draft');
     }
 }

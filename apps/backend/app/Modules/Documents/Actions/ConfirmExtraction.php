@@ -31,6 +31,7 @@ final readonly class ConfirmExtraction
         PurchaseData $data,
         string $idempotencyKey,
         string $correlationId,
+        bool $draft = false,
     ): ReceiptDocument {
         if ($document->state === DocumentState::Ready) {
             return $document->load(['fields', 'purchase.items', 'purchase.deadlines']);
@@ -39,6 +40,10 @@ final readonly class ConfirmExtraction
             throw ValidationException::withMessages([
                 'document' => ['Only a receipt awaiting review can be confirmed.'],
             ]);
+        }
+
+        if ($draft) {
+            return $this->saveDraft($actor, $document, $data);
         }
 
         $keyHash = hash('sha256', $idempotencyKey);
@@ -64,11 +69,7 @@ final readonly class ConfirmExtraction
             $keyHash,
             $correlationId,
         ): ReceiptDocument {
-            $purchase = $this->updatePurchase->execute($actor, $document->purchase, $data);
-            $purchase->update([
-                'state' => PurchaseState::Active,
-                'activated_at' => now(),
-            ]);
+            $this->updatePurchase->execute($actor, $document->purchase, $data, PurchaseState::Active);
 
             $confirmed = $this->confirmedValues($data);
             foreach ($document->fields as $field) {
@@ -92,6 +93,20 @@ final readonly class ConfirmExtraction
             $this->audit->record('receipt.confirmed', $actor, $document->household, $document, [
                 'idempotency_key_hash_prefix' => substr(hash('sha256', $idempotencyKey), 0, 12),
             ]);
+
+            return $document->refresh()->load(['fields', 'purchase.items', 'purchase.deadlines']);
+        });
+    }
+
+    /**
+     * Saves corrected values on the purchase without confirming them: the receipt stays in review and
+     * the preview deadlines stay inactive. Re-saving a draft is naturally idempotent, so no key is stored.
+     */
+    private function saveDraft(User $actor, ReceiptDocument $document, PurchaseData $data): ReceiptDocument
+    {
+        return DB::transaction(function () use ($actor, $document, $data): ReceiptDocument {
+            $this->updatePurchase->execute($actor, $document->purchase, $data, PurchaseState::Draft);
+            $this->audit->record('receipt.draft_saved', $actor, $document->household, $document);
 
             return $document->refresh()->load(['fields', 'purchase.items', 'purchase.deadlines']);
         });

@@ -1,190 +1,205 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
-import BrandMark from '../components/BrandMark.vue'
+import DeadlineTicket from '../components/DeadlineTicket.vue'
+import KpBadge from '../components/KpBadge.vue'
+import KpLogo from '../components/KpLogo.vue'
+import { deadlineEntries, openEntries } from '../lib/deadlines'
+import { formatLongDate } from '../lib/format'
+import { purchaseFixtures } from '../demo/fixtures'
 
 const route = useRoute()
+const deleted = computed(() => route.query.deleted === '1')
+const sample = computed(() => openEntries(deadlineEntries(purchaseFixtures))[0])
+
+const questions = [
+  {
+    q: 'What if the receipt doesn’t say how long returns are?',
+    a: 'Add the period yourself, from the store’s site or the box. We count it the way most stores do: from the day after purchase. You can switch to counting the purchase day too.',
+  },
+  {
+    q: 'Does it work with online orders?',
+    a: 'Yes. Upload the order confirmation as a PDF or a screenshot, or enter the order by hand. Store, date and total are enough to start.',
+  },
+  {
+    q: 'Can my partner see our purchases?',
+    a: 'Yes. Invite them to your household. Everyone in it sees the same purchases, and each person picks their own reminders.',
+  },
+  {
+    q: 'What does it cost?',
+    a: 'KeepProof is open source and free to run yourself. There is no paid plan and no advertising.',
+  },
+]
 </script>
 
 <template>
-  <div class="marketing-page">
-    <header class="marketing-nav">
-      <RouterLink class="brand" to="/" aria-label="KeepProof home">
-        <BrandMark />
-        <span>KeepProof</span>
-      </RouterLink>
-      <nav aria-label="Landing page">
-        <a href="#how-it-works">How it works</a>
-        <a href="#privacy">Privacy</a>
+  <div class="landing">
+    <header class="landing__header l-container">
+      <RouterLink class="c-logo" to="/" aria-label="KeepProof home"><KpLogo /></RouterLink>
+      <nav class="landing__links" aria-label="Sections">
+        <a class="c-button c-button--ghost c-button--sm" href="#how-it-works">How it works</a>
+        <a class="c-button c-button--ghost c-button--sm" href="#privacy">Privacy</a>
+        <a class="c-button c-button--ghost c-button--sm" href="#questions">Questions</a>
       </nav>
-      <div class="marketing-nav__actions">
-        <RouterLink class="text-link" to="/login">Sign in</RouterLink>
-        <RouterLink class="button button--secondary button--small desktop-only" to="/register">
-          Create account
-        </RouterLink>
+      <div class="landing__actions">
+        <RouterLink class="c-button c-button--ghost" to="/login">Sign in</RouterLink>
+        <RouterLink class="c-button c-button--primary" to="/register">Start free</RouterLink>
       </div>
     </header>
 
     <main id="main-content" tabindex="-1">
-      <div v-if="route.query.deleted === '1'" class="marketing-notice" role="status">
-        Your local demo data was cleared. Nothing was sent anywhere.
-      </div>
+      <p v-if="deleted" class="c-banner l-container landing__notice" role="status">
+        <AppIcon name="circle-check" />
+        <span>Your account and its data were deleted.</span>
+      </p>
 
-      <section class="hero-section">
-        <div class="hero-copy">
-          <p class="eyebrow"><span></span> Private receipt tracking</p>
-          <h1>Never miss a return window or warranty deadline.</h1>
-          <p class="hero-copy__lead">
-            Keep your proof of purchase in one private place. KeepProof turns receipt details into
-            clear, explainable deadlines—only after you review them.
+      <section class="landing__hero l-container" aria-labelledby="hero-title">
+        <div class="landing__hero-copy">
+          <h1 id="hero-title" class="landing__headline">Know the last day you can return it</h1>
+          <p class="t-body-lg t-secondary">
+            Upload a receipt. KeepProof reads the store, the date and the return terms, works out
+            both deadlines and reminds you before they close.
           </p>
-          <div class="hero-actions">
-            <RouterLink class="button button--primary button--large" to="/demo">
-              Try the local demo
-              <AppIcon name="arrow" />
-            </RouterLink>
-            <RouterLink class="button button--quiet button--large" to="/register">
-              Create a private account
-            </RouterLink>
+          <div class="landing__cta">
+            <RouterLink class="c-button c-button--primary" to="/register">Start free</RouterLink>
+            <RouterLink class="c-button c-button--secondary" to="/demo">Try the demo</RouterLink>
           </div>
-          <p class="hero-proof">
-            <span><AppIcon name="shield" :size="17" /> Synthetic demo data</span>
-            <span><AppIcon name="spark" :size="17" /> No external AI required</span>
-          </p>
+          <p class="t-body-sm t-secondary">Free for your household. Receipts stay private.</p>
         </div>
-
-        <div class="hero-product" aria-label="Preview of a receipt and its return deadline">
-          <div class="receipt-preview">
-            <div class="receipt-preview__top">
-              <BrandMark />
-              <span>BRIGHTLINE HOME</span>
-            </div>
-            <div class="receipt-preview__rule"></div>
-            <div class="receipt-preview__meta">
-              <span>JUL 18, 2026</span>
-              <span>BH-73104</span>
-            </div>
-            <div class="receipt-preview__item">
-              <span>Linen floor lamp</span>
-              <strong>$139.50</strong>
-            </div>
-            <div class="receipt-preview__lines"><i></i><i></i><i></i></div>
-            <div class="receipt-preview__total">
-              <span>TOTAL</span>
-              <strong>$139.50</strong>
-            </div>
-            <div class="receipt-preview__footer">30 DAY RETURNS · 12 MONTH WARRANTY</div>
-          </div>
-
-          <div class="floating-card floating-card--review">
-            <span class="floating-card__icon"><AppIcon name="check" :size="18" /></span>
-            <span>
-              <small>Human reviewed</small>
-              <strong>Details confirmed</strong>
-            </span>
-          </div>
-          <div class="floating-card floating-card--deadline">
-            <span class="date-tile"><b>17</b><small>AUG</small></span>
-            <span>
-              <small>Return by</small>
-              <strong>28 days left</strong>
-            </span>
-          </div>
-          <div class="privacy-orbit"><AppIcon name="shield" :size="19" /> Processed locally</div>
+        <div v-if="sample" class="landing__product sample-ticket" inert aria-hidden="true">
+          <DeadlineTicket :entry="sample" />
         </div>
       </section>
 
-      <section id="how-it-works" class="landing-section">
-        <div class="section-intro">
-          <p class="eyebrow">A calmer paper trail</p>
-          <h2>From receipt to reminder, with you in control.</h2>
-          <p>
-            KeepProof does the tedious organizing while keeping the important decisions visible.
-          </p>
-        </div>
-        <ol class="steps-grid">
-          <li>
-            <span class="step-number">01</span>
-            <span class="feature-icon"><AppIcon name="upload" /></span>
-            <h3>Add your proof</h3>
-            <p>Upload a JPG, PNG, or PDF, or enter the purchase yourself.</p>
-          </li>
-          <li>
-            <span class="step-number">02</span>
-            <span class="feature-icon"><AppIcon name="check" /></span>
-            <h3>Review every detail</h3>
-            <p>See field-level confidence, correct mistakes, then confirm what becomes active.</p>
-          </li>
-          <li>
-            <span class="step-number">03</span>
-            <span class="feature-icon"><AppIcon name="bell" /></span>
-            <h3>Act before the date</h3>
-            <p>Get reminders, add an ICS event, or prepare your proof package.</p>
-          </li>
-        </ol>
-      </section>
+      <section id="how-it-works" class="landing__section l-container" aria-labelledby="how-title">
+        <h2 id="how-title" class="landing__section-title">
+          From paper slip to reminder in a minute
+        </h2>
 
-      <section id="privacy" class="privacy-section">
-        <div class="privacy-section__visual">
-          <div class="privacy-lockup">
-            <span><AppIcon name="shield" :size="32" /></span>
-            <div>
-              <small>Default processing path</small>
-              <strong>Your device → your private storage</strong>
+        <div class="landing__step">
+          <div class="landing__step-copy">
+            <h3 class="t-heading-xl">Upload or photograph the receipt</h3>
+            <p class="t-body-lg t-secondary">
+              JPG, PNG or PDF. Long till slips, order confirmations and crumpled paper all work.
+            </p>
+          </div>
+          <div class="landing__visual c-file-drop" aria-hidden="true">
+            <div class="c-file-drop__file">
+              <AppIcon name="file-text" :size="24" />
+              <div class="c-file-drop__text">
+                <p class="t-body-md-strong">northstar-receipt.pdf</p>
+                <p class="c-file-drop__hint">Uploading… 1.4 of 2.2 MB</p>
+              </div>
+            </div>
+            <div class="c-progress"><div class="c-progress__value landing__progress"></div></div>
+          </div>
+        </div>
+
+        <div class="landing__step">
+          <div class="landing__step-copy">
+            <h3 class="t-heading-xl">Check what we read</h3>
+            <p class="t-body-lg t-secondary">
+              Anything we weren’t sure about is marked, with the part of the receipt it came from.
+              You confirm it once.
+            </p>
+          </div>
+          <div class="landing__visual landing__fields" aria-hidden="true">
+            <div class="c-field c-review-field c-review-field--check">
+              <div class="c-field__label">
+                <span>Total paid</span><KpBadge tone="attention">Check</KpBadge>
+              </div>
+              <div class="c-input c-review-field__input landing__fake-input">$139.50</div>
+              <p class="c-field__helper">
+                Faint print on the total line. Compare with the paper receipt.
+              </p>
+            </div>
+            <div class="c-field c-review-field c-review-field--read">
+              <div class="c-field__label"><span>Return window</span></div>
+              <div class="c-input c-review-field__input landing__fake-input">30 days</div>
+              <p class="c-field__helper">Read from the returns line · 96% sure</p>
             </div>
           </div>
-          <ul>
+        </div>
+
+        <div class="landing__step">
+          <div class="landing__step-copy">
+            <h3 class="t-heading-xl">Get reminded before it closes</h3>
+            <p class="t-body-lg t-secondary">
+              7, 3 and 1 day before a return window closes, and a month before a warranty ends. By
+              email and in the app.
+            </p>
+          </div>
+          <div class="landing__visual landing__email" aria-hidden="true">
+            <p class="t-caption-md t-secondary">From KeepProof, 09:00 in your time zone</p>
+            <p class="t-heading-lg">Return window deadline is approaching</p>
+            <p class="t-body-md">
+              Return window for {{ sample?.purchase.merchant ?? 'Northstar Home' }} is due on
+              {{ sample ? formatLongDate(sample.deadline.dueOn) : 'Friday, 7 August' }}.
+            </p>
+            <span class="c-button c-button--secondary">Review purchase</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy" class="landing__privacy" aria-labelledby="privacy-title">
+        <div class="l-container landing__privacy-row">
+          <h2 id="privacy-title" class="landing__section-title">Private by default</h2>
+          <ul class="landing__facts">
             <li>
-              <AppIcon name="check" :size="18" /> Local OCR and manual entry work without a paid API
+              <AppIcon name="shield-check" />
+              Receipts are read on our servers. Sending a hard-to-read one to an external AI service
+              is off until you allow it for that upload.
             </li>
             <li>
-              <AppIcon name="check" :size="18" /> External AI stays off until you explicitly allow
-              it
+              <AppIcon name="shield-check" />
+              Your household sees your purchases. Nobody else does: no ads, no selling data, no
+              training on your receipts.
             </li>
             <li>
-              <AppIcon name="check" :size="18" /> Export your data or remove it from one place
+              <AppIcon name="shield-check" />
+              Download everything or delete your account from Privacy, whenever you like.
             </li>
           </ul>
         </div>
-        <div class="privacy-section__copy">
-          <p class="eyebrow">Privacy is product behavior</p>
-          <h2>Your receipt is not an ad signal.</h2>
-          <p>
-            KeepProof has no advertising trackers. Receipt extraction runs locally by default, and
-            machine-read values never become deadlines until you confirm them.
-          </p>
-          <p class="fine-print">
-            KeepProof tracks the terms you enter or confirm. It does not provide legal advice or
-            determine rights under local law.
-          </p>
-          <RouterLink class="inline-link" to="/demo">
-            See the privacy controls in the demo <AppIcon name="arrow" :size="17" />
-          </RouterLink>
-        </div>
       </section>
 
-      <section class="final-cta">
-        <BrandMark />
-        <p class="eyebrow">A receipt you can find. A date you can trust.</p>
-        <h2>Give your next purchase a clear deadline.</h2>
-        <div class="hero-actions">
-          <RouterLink class="button button--primary button--large" to="/demo"
-            >Try the local demo</RouterLink
-          >
-          <RouterLink class="button button--quiet button--large" to="/register"
-            >Create an account</RouterLink
-          >
+      <section
+        id="questions"
+        class="landing__section l-container landing__questions"
+        aria-labelledby="questions-title"
+      >
+        <h2 id="questions-title" class="landing__section-title">Questions</h2>
+        <div class="landing__faq">
+          <details v-for="(item, index) in questions" :key="item.q" class="faq" :open="index === 0">
+            <summary class="faq__question">
+              <span class="t-heading-lg">{{ item.q }}</span>
+              <AppIcon class="faq__icon" name="chevron-down" :size="24" />
+            </summary>
+            <p class="t-body-lg t-secondary faq__answer">{{ item.a }}</p>
+          </details>
         </div>
       </section>
     </main>
 
-    <footer class="marketing-footer">
-      <RouterLink class="brand" to="/"><BrandMark /><span>KeepProof</span></RouterLink>
-      <p>Private receipt, return-window, and warranty tracking.</p>
-      <span
-        ><RouterLink to="/docs/api">API docs</RouterLink> · Open-source · No advertising
-        trackers</span
-      >
+    <footer class="landing__footer l-container">
+      <div class="landing__footer-cta">
+        <p class="t-heading-xl">Add your first receipt now and see the deadline it was hiding.</p>
+        <RouterLink class="c-button c-button--primary" to="/register">Start free</RouterLink>
+      </div>
+      <div class="landing__legal">
+        <KpLogo type="mark" />
+        <p class="t-body-md t-secondary">
+          © 2026 KeepProof. Not legal advice; check the store’s terms.
+        </p>
+        <a
+          class="text-link t-body-md"
+          href="https://github.com/intrider-dev/keepproof"
+          rel="noopener"
+          >Source code</a
+        >
+        <RouterLink class="text-link t-body-md" to="/docs/api">API</RouterLink>
+      </div>
     </footer>
   </div>
 </template>

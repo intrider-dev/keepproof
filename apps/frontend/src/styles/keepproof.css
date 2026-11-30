@@ -1,0 +1,650 @@
+/* KeepProof signature components: deadline ticket, receipt excerpt, 12-week scale, ledger, review field. */
+
+/* Deadline ticket: stub 3 cols, body 6, receipt 3 when wide; stacked when its container is narrow. */
+.c-deadline-ticket {
+  container: ticket / inline-size;
+}
+
+.c-deadline-ticket__ticket {
+  --ticket-stub: 330px;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--ticket-stub) minmax(0, 660fr) minmax(0, 306fr);
+  column-gap: var(--space-6);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-surface);
+}
+
+.c-deadline-ticket__ticket::before,
+.c-deadline-ticket__ticket::after {
+  position: absolute;
+  left: calc(var(--ticket-stub) - 12px);
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-round);
+  background: var(--color-bg-canvas);
+  content: '';
+}
+
+.c-deadline-ticket__ticket::before {
+  top: -12px;
+}
+
+.c-deadline-ticket__ticket::after {
+  bottom: -12px;
+}
+
+.c-deadline-ticket__stub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-6);
+  min-height: 320px;
+  padding: var(--space-6);
+  border-start-start-radius: var(--radius-panel);
+  border-end-start-radius: var(--radius-panel);
+  background: var(--color-brand-signal);
+  color: var(--color-text-on-brand);
+}
+
+/* Perforation: 4 px dashes, 4 px gaps, inset from the notches. */
+.c-deadline-ticket__stub::after {
+  position: absolute;
+  inset: var(--space-5) 0 var(--space-5) auto;
+  width: 1px;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--color-border-strong) 0 4px,
+    transparent 4px 8px
+  );
+  content: '';
+}
+
+.c-deadline-ticket__countdown,
+.c-deadline-ticket__due {
+  display: grid;
+  gap: var(--space-0-5);
+}
+
+.c-deadline-ticket__body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+  min-width: 0;
+  padding-block: var(--space-8);
+}
+
+.c-deadline-ticket__title {
+  overflow-wrap: anywhere;
+}
+
+.c-deadline-ticket__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+.c-deadline-ticket__facts > div {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.c-deadline-ticket__facts dd {
+  overflow-wrap: anywhere;
+}
+
+.c-deadline-ticket__rule {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.c-deadline-ticket__rule > svg {
+  flex-shrink: 0;
+}
+
+.c-deadline-ticket__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.c-deadline-ticket__compact-action {
+  display: none;
+}
+
+.c-deadline-ticket__receipt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  justify-content: space-between;
+  min-width: 0;
+  padding: var(--space-6);
+  border-start-end-radius: var(--radius-panel);
+  border-end-end-radius: var(--radius-panel);
+  background: var(--color-bg-sunken);
+}
+
+.c-deadline-ticket__receipt-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-deadline-ticket__receipt-footer > span {
+  flex: 1;
+}
+
+@container ticket (width < 900px) {
+  .c-deadline-ticket__ticket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-deadline-ticket__ticket::before,
+  .c-deadline-ticket__ticket::after {
+    top: calc(var(--ticket-stub-height, 128px) - 12px);
+    bottom: auto;
+  }
+
+  .c-deadline-ticket__ticket::before {
+    left: -12px;
+  }
+
+  .c-deadline-ticket__ticket::after {
+    left: auto;
+    right: -12px;
+  }
+
+  .c-deadline-ticket__stub {
+    display: grid;
+    grid-template-areas:
+      'number label'
+      'number due';
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-4);
+    row-gap: var(--space-1);
+    align-items: center;
+    min-height: var(--ticket-stub-height, 128px);
+    padding: var(--space-4);
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  }
+
+  .c-deadline-ticket__stub::after {
+    inset: auto var(--space-5) 0;
+    width: auto;
+    height: 1px;
+    background: repeating-linear-gradient(
+      to right,
+      var(--color-border-strong) 0 4px,
+      transparent 4px 8px
+    );
+  }
+
+  .c-deadline-ticket__countdown {
+    display: contents;
+  }
+
+  .c-deadline-ticket__countdown > :first-child {
+    grid-area: number;
+  }
+
+  .c-deadline-ticket__countdown > :last-child {
+    grid-area: label;
+    align-self: end;
+  }
+
+  .c-deadline-ticket__due {
+    display: block;
+    grid-area: due;
+    align-self: start;
+  }
+
+  .c-deadline-ticket__due > span {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.25rem;
+  }
+
+  .c-deadline-ticket__body {
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-4) var(--space-5);
+  }
+
+  .c-deadline-ticket__title {
+    font-size: 1.75rem;
+    line-height: 2rem;
+    letter-spacing: -0.5px;
+  }
+
+  .c-deadline-ticket__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-deadline-ticket__facts > .c-deadline-ticket__bought,
+  .c-deadline-ticket__receipt,
+  .c-deadline-ticket__actions > .c-deadline-ticket__wide-action {
+    display: none;
+  }
+
+  .c-deadline-ticket__actions {
+    flex-wrap: nowrap;
+  }
+
+  .c-deadline-ticket__actions > .c-button {
+    flex: 1;
+  }
+
+  .c-deadline-ticket__compact-action {
+    display: inline-grid;
+  }
+}
+
+/* Receipt excerpt lines (ticket, review, purchase). */
+.c-receipt-lines {
+  display: grid;
+  gap: var(--space-2);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-receipt-lines__line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-2xs);
+}
+
+.c-receipt-lines__item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-receipt-lines__line--source {
+  background: var(--color-brand-signal);
+  color: var(--color-text-on-brand);
+}
+
+/* Paper receipt rendering inside a sunken panel. */
+.c-receipt-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-sunken);
+}
+
+.c-receipt-panel__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+}
+
+.c-receipt-panel__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-receipt-paper {
+  display: grid;
+  gap: var(--space-0);
+  width: min(100%, 358px);
+  margin-inline: auto;
+  padding: var(--space-8) var(--space-6);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-raised);
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-receipt-paper__group {
+  display: grid;
+  padding-block: var(--space-2);
+}
+
+.c-receipt-paper__group + .c-receipt-paper__group {
+  border-block-start: var(--border-width-default) solid var(--color-border-default);
+}
+
+.c-receipt-paper__line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-inline: calc(-1 * var(--space-1));
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-2xs);
+  text-transform: uppercase;
+  transition: background-color var(--duration-hover) ease;
+}
+
+.c-receipt-paper__line--plain {
+  text-transform: none;
+}
+
+.c-receipt-paper__line--active {
+  background: var(--color-brand-signal);
+  color: var(--color-text-on-brand);
+}
+
+.c-receipt-panel__legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.c-receipt-panel__swatch {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-2xs);
+  background: var(--color-brand-signal);
+}
+
+/* Next 12 weeks: 16 px per day on desktop, today on the left, current week as a yellow band. */
+.c-scale {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-scale__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+}
+
+.c-scale__legend {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.c-scale__legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-scale__swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-2xs);
+}
+
+.c-scale__swatch--return {
+  background: var(--color-brand-signal);
+}
+
+.c-scale__swatch--warranty {
+  border: var(--border-width-default) solid var(--color-text-primary);
+  background: var(--color-bg-surface);
+}
+
+.c-scale__track {
+  --row: 30px;
+  --axis: calc(var(--scale-rows) * var(--row) + var(--space-6));
+
+  position: relative;
+  height: calc(var(--axis) + var(--space-10));
+}
+
+.c-scale__axis {
+  position: absolute;
+  inset: var(--axis) 0 auto;
+  height: 1px;
+  background: var(--color-border-strong);
+}
+
+.c-scale__week {
+  position: absolute;
+  top: calc(var(--axis) - 6px);
+  left: 0;
+  height: 6px;
+  background: var(--color-brand-signal);
+}
+
+.c-scale__mark {
+  position: absolute;
+  top: calc(var(--mark-row) * var(--row));
+  left: var(--mark-x);
+  height: calc(var(--axis) - var(--mark-row) * var(--row));
+  border-inline-start: var(--border-width-default) solid var(--color-text-primary);
+}
+
+.c-scale__label {
+  position: absolute;
+  top: 0;
+  left: -1px;
+  padding: var(--space-0-5) var(--space-1);
+  border-radius: var(--radius-2xs);
+  background: var(--color-brand-signal);
+  color: var(--color-text-on-brand);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+.c-scale__mark--warranty .c-scale__label {
+  border: var(--border-width-default) solid var(--color-text-primary);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.c-scale__mark--end .c-scale__label {
+  right: -1px;
+  left: auto;
+}
+
+.c-scale__tick {
+  position: absolute;
+  top: var(--axis);
+  left: var(--tick-x);
+  width: 1px;
+  height: 4px;
+  background: var(--color-border-strong);
+}
+
+.c-scale__tick--major {
+  height: 10px;
+}
+
+.c-scale__tick-label {
+  position: absolute;
+  top: var(--space-4);
+  left: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-scale__tick:last-child .c-scale__tick-label {
+  right: 0;
+  left: auto;
+}
+
+/* Ledger: wide = date 1 · item 3 · rule 2 · type 1 · due 1 (8 columns); compact = 1 · 3 · 2 of 6. */
+.c-ledger {
+  container-type: inline-size;
+  display: grid;
+}
+
+.c-ledger-row__link {
+  display: grid;
+  grid-template-columns: minmax(0, 90fr) minmax(0, 318fr) minmax(0, 204fr) minmax(0, 90fr) minmax(
+      0,
+      90fr
+    );
+  column-gap: var(--space-6);
+  align-items: start;
+  padding-block: var(--space-4);
+  border-block-end: var(--border-width-default) solid var(--color-border-subtle);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: background-color var(--duration-hover) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-ledger-row__link:hover {
+    background: var(--color-bg-hover);
+  }
+}
+
+.c-ledger-row__link:focus-visible {
+  border-radius: var(--radius-control);
+}
+
+.c-ledger-row__mark {
+  display: inline-block;
+  padding: var(--space-0-5) var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border-radius: var(--radius-2xs);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.c-ledger-row--soon .c-ledger-row__mark {
+  margin-inline-start: 0;
+  background: var(--color-brand-signal);
+  color: var(--color-text-on-brand);
+}
+
+.c-ledger-row__date-compact,
+.c-ledger-row__store-kind {
+  display: none;
+}
+
+.c-ledger-row__item {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.c-ledger-row__name {
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-ledger-row__store,
+.c-ledger-row__rule,
+.c-ledger-row__kind {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-ledger-row__due {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-ledger-row--past .c-ledger-row__mark,
+.c-ledger-row--past .c-ledger-row__due {
+  color: var(--color-text-tertiary);
+}
+
+.c-ledger-row--past .c-ledger-row__name,
+.c-ledger-row--past .c-ledger-row__store {
+  color: var(--color-text-secondary);
+}
+
+@container (width < 600px) {
+  .c-ledger-row__link {
+    grid-template-columns: minmax(0, 53fr) minmax(0, 175fr) minmax(0, 114fr);
+    column-gap: var(--space-2);
+  }
+
+  .c-ledger-row__rule,
+  .c-ledger-row__kind,
+  .c-ledger-row__date-wide {
+    display: none;
+  }
+
+  .c-ledger-row__date-compact,
+  .c-ledger-row__store-kind {
+    display: inline;
+  }
+
+  .c-ledger-row__name {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+}
+
+/* Review field: check = signal marker under the value; missing = critical border. */
+.c-review-field--check .c-review-field__input {
+  border-color: var(--color-border-selected);
+  background: var(--color-brand-signal-subtle);
+}
+
+.c-review-field--check .c-review-field__input,
+.c-review-field--read .c-review-field__input,
+.c-review-field--edited .c-review-field__input {
+  font-weight: 500;
+}
+
+.c-review-field--missing .c-review-field__input {
+  border-color: var(--color-border-critical);
+}
+
+/* File drop extras */
+.c-file-drop__file {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.c-file-drop__file > svg {
+  flex-shrink: 0;
+}
+
+.c-file-drop__actions--indented {
+  padding-inline-start: var(--space-10);
+}
+
+.c-file-drop__actions.is-hidden {
+  visibility: hidden;
+}
+
+.c-file-drop__camera {
+  display: none;
+}
+
+@media (pointer: coarse) and (width < 640px) {
+  .c-file-drop__camera {
+    display: inline-flex;
+  }
+}

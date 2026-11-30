@@ -1,319 +1,233 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
-import AppIcon from '../components/AppIcon.vue'
+import { computed, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import AppIcon, { type IconName } from '../components/AppIcon.vue'
+import FileDrop from '../components/FileDrop.vue'
+import KpMenuButton from '../components/KpMenuButton.vue'
+import KpSwitch from '../components/KpSwitch.vue'
 import PageHeader from '../components/PageHeader.vue'
+import { todayIso } from '../lib/dates'
+import { readableError, retryReceiptProcessing } from '../lib/purchase-actions'
+import { useReceiptUpload } from '../lib/receipt-upload'
 import { appStore } from '../stores/app'
+import type { Purchase } from '../types'
 
-const router = useRouter()
-const step = ref(1)
-const selectedName = ref('')
-const selectedSize = ref('')
-const selectedFile = ref<File>()
-const fileError = ref('')
+const receiptUpload = useReceiptUpload()
 const allowExternalAi = ref(false)
-const busy = ref(false)
+const retrying = ref<string | null>(null)
 
-const chooseFile = (event: Event): void => {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  fileError.value = ''
-  if (!file) return
-  const allowed = ['image/jpeg', 'image/png', 'application/pdf']
-  if (!allowed.includes(file.type)) {
-    fileError.value = 'Choose a JPG, PNG, or PDF file.'
-    return
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    fileError.value = 'Choose a file smaller than 10 MB.'
-    return
-  }
-  selectedFile.value = file
-  selectedName.value = file.name
-  selectedSize.value = `${(file.size / 1024 / 1024).toFixed(1)} MB`
+const onSelect = (file: File): void => {
+  void receiptUpload.upload(file, allowExternalAi.value)
 }
 
-const useSynthetic = async (): Promise<void> => {
-  fileError.value = ''
+const useSample = async (): Promise<void> => {
+  if (appStore.state.demoMode) {
+    onSelect(new File(['sample'], 'northstar-receipt.png', { type: 'image/png' }))
+    return
+  }
   try {
-    if (!appStore.state.demoMode) {
-      const response = await fetch('/demo/northstar-receipt.png')
-      if (!response.ok) throw new Error('Synthetic receipt unavailable.')
-      const blob = await response.blob()
-      selectedFile.value = new File([blob], 'northstar-receipt.png', { type: 'image/png' })
-      selectedSize.value = `${(blob.size / 1024).toFixed(0)} KB`
-    } else {
-      selectedSize.value = '9 KB'
-    }
-    selectedName.value = 'northstar-receipt.png'
-    step.value = 2
+    const response = await fetch('/demo/northstar-receipt.png')
+    if (!response.ok) throw new Error('unavailable')
+    const blob = await response.blob()
+    onSelect(new File([blob], 'northstar-receipt.png', { type: 'image/png' }))
   } catch {
-    fileError.value = 'The synthetic receipt could not be loaded. Choose a local file instead.'
+    receiptUpload.reject(
+      'The sample receipt is not available',
+      'Choose a receipt file from your device instead.',
+    )
   }
 }
 
-const continueFromFile = (): void => {
-  if (!selectedName.value) {
-    fileError.value = 'Choose a receipt or use the synthetic demo receipt.'
-    return
-  }
-  step.value = 2
+interface UploadRow {
+  purchase: Purchase
+  name: string
+  status: string
+  icon: IconName
+  tone: 'processing' | 'failed' | 'ready'
+  to?: string
 }
 
-const processReceipt = async (): Promise<void> => {
-  if (busy.value) return
-  busy.value = true
-  fileError.value = ''
+// Uploads from today, newest first, with the state of their receipt processing.
+const uploadedToday = computed<UploadRow[]>(() => {
+  const today = todayIso(appStore.state.user.timezone)
+  return appStore.state.purchases
+    .filter((purchase) => purchase.documentName && purchase.createdAt?.slice(0, 10) === today)
+    .map((purchase): UploadRow => {
+      const state =
+        purchase.document?.state ?? (purchase.status === 'needs_review' ? 'needs_review' : 'ready')
+      const name = purchase.documentName ?? purchase.merchant
+      if (state === 'failed' || state === 'quarantined') {
+        return {
+          purchase,
+          name,
+          status:
+            state === 'quarantined'
+              ? 'This file was set aside for safety. Upload a clean copy.'
+              : 'Couldn’t read the text. Try a sharper photo.',
+          icon: 'circle-alert',
+          tone: 'failed',
+        }
+      }
+      if (state === 'needs_review') {
+        const document = appStore.state.documents.find(
+          (candidate) => candidate.purchaseId === purchase.id,
+        )
+        const found = document?.fields.filter((field) => field.found !== false).length
+        const total = document?.fields.length
+        return {
+          purchase,
+          name,
+          status:
+            found !== undefined && total
+              ? `Ready to check. ${found} of ${total} details found.`
+              : 'Ready to check.',
+          icon: 'file-text',
+          tone: 'ready',
+          to: document ? `/app/review/${document.id}` : undefined,
+        }
+      }
+      if (state === 'ready') {
+        return {
+          purchase,
+          name,
+          status: 'Saved. Deadlines are active.',
+          icon: 'circle-check',
+          tone: 'ready',
+          to: `/app/purchases/${purchase.id}`,
+        }
+      }
+      return {
+        purchase,
+        name,
+        status: 'Reading the receipt… usually under a minute',
+        icon: 'loader-circle',
+        tone: 'processing',
+      }
+    })
+})
+
+const retry = async (row: UploadRow): Promise<void> => {
+  if (!row.purchase.document) return
+  retrying.value = row.purchase.id
   try {
-    const documentId = await appStore.uploadReceipt(selectedFile.value, allowExternalAi.value)
-    await router.push(`/app/review/${documentId}`)
-    appStore.showToast('Extraction complete. Review the proposed values.', 'info')
+    await retryReceiptProcessing(row.purchase.document.id)
   } catch (error) {
-    fileError.value = error instanceof Error ? error.message : 'Receipt processing failed.'
+    appStore.showToast(readableError(error, 'The receipt could not be queued again.'), 'danger')
   } finally {
-    busy.value = false
+    retrying.value = null
+  }
+}
+
+const onRowAction = async (row: UploadRow, action: string): Promise<void> => {
+  if (action !== 'delete') return
+  try {
+    await appStore.deletePurchase(row.purchase.id)
+  } catch (error) {
+    appStore.showToast(readableError(error, 'The upload could not be deleted.'), 'danger')
   }
 }
 </script>
 
 <template>
-  <div class="page-stack upload-page">
+  <div class="add-purchase">
     <PageHeader
-      eyebrow="New purchase"
-      title="Add proof of purchase"
-      description="Upload a receipt now, then review every extracted detail before any deadline becomes active."
+      title="Add a purchase"
+      :back="{ to: '/app/purchases', label: 'Purchases' }"
+      aside="Upload the receipt. We read the store, date, total and return terms, and you check them on the next screen."
     />
 
-    <nav class="entry-methods" aria-label="Choose how to add a purchase">
-      <RouterLink class="entry-methods__active" to="/app/purchases/new" aria-current="page">
-        <AppIcon name="upload" :size="18" /> Upload a receipt
-      </RouterLink>
-      <RouterLink to="/app/purchases/new/manual">
-        <AppIcon name="edit" :size="18" /> Enter manually
-      </RouterLink>
-    </nav>
-
-    <ol class="stepper" aria-label="Upload progress">
-      <li :class="{ 'stepper__item--active': step === 1, 'stepper__item--complete': step > 1 }">
-        <span>{{ step > 1 ? '✓' : '1' }}</span>
-        <p><strong>Receipt</strong><small>Choose a file</small></p>
-      </li>
-      <li :class="{ 'stepper__item--active': step === 2, 'stepper__item--complete': step > 2 }">
-        <span>{{ step > 2 ? '✓' : '2' }}</span>
-        <p><strong>Privacy</strong><small>Choose processing</small></p>
-      </li>
-      <li :class="{ 'stepper__item--active': step === 3 }">
-        <span>3</span>
-        <p><strong>Process</strong><small>Create review</small></p>
-      </li>
-    </ol>
-
-    <section v-if="step === 1" class="wizard-card" aria-labelledby="upload-step-title">
-      <div class="wizard-card__heading">
-        <span class="feature-icon feature-icon--large"><AppIcon name="upload" :size="27" /></span>
-        <div>
-          <p class="eyebrow">Step 1 of 3</p>
-          <h2 id="upload-step-title">Choose your receipt</h2>
-          <p>KeepProof accepts clear JPG, PNG, and PDF files up to 10 MB.</p>
-        </div>
-      </div>
-
-      <label class="drop-zone" :class="{ 'drop-zone--selected': selectedName }">
-        <input
-          class="sr-only"
-          type="file"
-          accept="image/jpeg,image/png,application/pdf"
-          :aria-describedby="fileError ? 'file-error upload-help' : 'upload-help'"
-          @change="chooseFile"
+    <div class="l-workspace add-purchase__workspace">
+      <div class="add-purchase__main">
+        <FileDrop
+          :busy="receiptUpload.busy.value"
+          busy-label="Reading the receipt… usually under a minute"
+          :file-name="receiptUpload.fileName.value"
+          :error="receiptUpload.error.value"
+          @select="onSelect"
+          @reject="receiptUpload.reject"
         />
-        <span class="drop-zone__icon"
-          ><AppIcon :name="selectedName ? 'check' : 'file'" :size="25"
-        /></span>
-        <span v-if="selectedName">
-          <strong>{{ selectedName }}</strong>
-          <small>{{ selectedSize }} · Ready to continue</small>
-        </span>
-        <span v-else>
-          <strong>Choose a file</strong>
-          <small>or drop it here</small>
-        </span>
-      </label>
-      <p id="upload-help" class="privacy-hint">
-        <AppIcon name="shield" :size="17" /> Image metadata is removed before private storage.
-      </p>
-      <p v-if="fileError" id="file-error" class="form-alert" role="alert">{{ fileError }}</p>
-
-      <div class="demo-receipt-option">
-        <div>
-          <span class="feature-icon"><AppIcon name="spark" /></span>
-          <span
-            ><strong>Just exploring?</strong
-            ><small>Use a safe synthetic receipt made for this demo.</small></span
+        <p class="add-purchase__sample t-body-sm t-secondary">
+          No receipt at hand?
+          <button
+            class="c-button c-button--link"
+            type="button"
+            :disabled="receiptUpload.busy.value"
+            @click="useSample"
           >
-        </div>
-        <button class="button button--secondary" type="button" @click="useSynthetic">
-          Use synthetic receipt
-        </button>
+            Try the sample receipt
+          </button>
+        </p>
+
+        <section v-if="uploadedToday.length" class="c-section" aria-labelledby="uploaded-today">
+          <div class="c-section__header">
+            <h2 id="uploaded-today" class="c-section__title c-section__title--sm">
+              Uploaded today
+            </h2>
+          </div>
+          <ul class="c-file-list">
+            <li
+              v-for="row in uploadedToday"
+              :key="row.purchase.id"
+              class="c-file-item"
+              :class="`c-file-item--${row.tone}`"
+            >
+              <AppIcon :name="row.icon" />
+              <span class="c-file-item__text">
+                <RouterLink v-if="row.to" class="c-file-item__name text-link" :to="row.to">
+                  {{ row.name }}
+                </RouterLink>
+                <span v-else class="c-file-item__name">{{ row.name }}</span>
+                <span class="c-file-item__status">{{ row.status }}</span>
+              </span>
+              <button
+                v-if="row.tone === 'failed' && row.purchase.document"
+                class="c-button c-button--ghost c-button--sm"
+                type="button"
+                :aria-busy="retrying === row.purchase.id"
+                :disabled="retrying === row.purchase.id"
+                @click="retry(row)"
+              >
+                Retry
+              </button>
+              <KpMenuButton
+                :label="`More actions for ${row.name}`"
+                :actions="[{ id: 'delete', label: 'Delete upload', icon: 'trash-2', danger: true }]"
+                @select="onRowAction(row, $event)"
+              />
+            </li>
+          </ul>
+        </section>
       </div>
 
-      <div class="wizard-actions">
-        <RouterLink class="button button--quiet" to="/app/purchases">Cancel</RouterLink>
-        <button class="button button--primary" type="button" @click="continueFromFile">
-          Continue <AppIcon name="arrow" :size="18" />
-        </button>
-      </div>
-    </section>
+      <aside class="add-purchase__side">
+        <section class="c-section" aria-labelledby="next-steps">
+          <div class="c-section__header">
+            <h2 id="next-steps" class="c-section__title c-section__title--sm">What happens next</h2>
+          </div>
+          <ol class="add-purchase__steps t-body-md">
+            <li>We read the receipt. Usually under a minute; you can leave this page.</li>
+            <li>You check the details. Anything we weren’t sure about is marked.</li>
+            <li>We track the return and warranty dates and remind you before they close.</li>
+          </ol>
+        </section>
 
-    <section v-else-if="step === 2" class="wizard-card" aria-labelledby="privacy-step-title">
-      <div class="wizard-card__heading">
-        <span class="feature-icon feature-icon--large"><AppIcon name="shield" :size="27" /></span>
-        <div>
-          <p class="eyebrow">Step 2 of 3</p>
-          <h2 id="privacy-step-title">Choose how this receipt is processed</h2>
-          <p>Local processing is the default and works without an external AI account.</p>
-        </div>
-      </div>
-
-      <div class="processing-options">
-        <label class="choice-card" :class="{ 'choice-card--selected': !allowExternalAi }">
-          <input v-model="allowExternalAi" type="radio" name="processing" :value="false" />
-          <span class="choice-card__check"><AppIcon name="check" :size="17" /></span>
-          <span
-            ><strong>Process locally</strong
-            ><small
-              >Deterministic demo extraction or local OCR. Receipt text stays in this
-              environment.</small
-            ></span
-          >
-          <span class="recommended">Recommended</span>
-        </label>
-        <label
-          class="choice-card"
-          :class="{
-            'choice-card--selected': allowExternalAi,
-            'choice-card--disabled': appStore.state.demoMode,
-          }"
-        >
-          <input
+        <section class="c-section" aria-labelledby="upload-privacy">
+          <div class="c-section__header">
+            <h2 id="upload-privacy" class="c-section__title c-section__title--sm">Privacy</h2>
+          </div>
+          <KpSwitch
             v-model="allowExternalAi"
-            type="radio"
-            name="processing"
-            :value="true"
-            :disabled="appStore.state.demoMode"
+            label="Use an external service for hard-to-read receipts"
+            described-by="external-ai-note"
           />
-          <span class="choice-card__check"
-            ><AppIcon v-if="allowExternalAi" name="check" :size="17"
-          /></span>
-          <span
-            ><strong>Allow external AI for this document</strong
-            ><small
-              >Only redacted OCR text may be sent. This also requires a provider enabled by the
-              deployment operator.</small
-            ></span
-          >
-          <span class="status-label">{{ appStore.state.demoMode ? 'Demo: off' : 'Opt-in' }}</span>
-        </label>
-      </div>
-
-      <div class="data-route">
-        <div>
-          <AppIcon name="file" /><span
-            ><strong>Your receipt</strong><small>{{ selectedName }}</small></span
-          >
-        </div>
-        <AppIcon name="arrow" />
-        <div>
-          <AppIcon name="shield" /><span
-            ><strong>{{ allowExternalAi ? 'Configured AI provider' : 'Local worker' }}</strong
-            ><small>{{
-              allowExternalAi ? 'Redacted text only' : 'No external request'
-            }}</small></span
-          >
-        </div>
-        <AppIcon name="arrow" />
-        <div>
-          <AppIcon name="check" /><span
-            ><strong>Your review</strong><small>Required to activate</small></span
-          >
-        </div>
-      </div>
-
-      <div class="wizard-actions">
-        <button class="button button--quiet" type="button" @click="step = 1">Back</button>
-        <button class="button button--primary" type="button" @click="step = 3">
-          {{
-            allowExternalAi ? 'Continue with explicit consent' : 'Continue with local processing'
-          }}
-          <AppIcon name="arrow" :size="18" />
-        </button>
-      </div>
-    </section>
-
-    <section v-else class="wizard-card" aria-labelledby="process-step-title">
-      <div class="wizard-card__heading">
-        <span class="feature-icon feature-icon--large"><AppIcon name="spark" :size="27" /></span>
-        <div>
-          <p class="eyebrow">Step 3 of 3</p>
-          <h2 id="process-step-title">Ready for extraction</h2>
-          <p>
-            KeepProof will create field-level results for you to review. No deadline is active yet.
+          <p id="external-ai-note" class="t-body-md t-secondary">
+            {{ allowExternalAi ? 'On for the next upload.' : 'Off by default.' }}
+            Text recognition runs on our servers; with this on, only the recognised text of a faint
+            receipt is sent to an external AI service, with card numbers and contact details
+            removed. The image never leaves KeepProof.
           </p>
-        </div>
-      </div>
-      <dl class="review-summary">
-        <div>
-          <dt>Receipt</dt>
-          <dd>{{ selectedName }}</dd>
-        </div>
-        <div>
-          <dt>Processing</dt>
-          <dd>
-            {{
-              appStore.state.demoMode
-                ? 'Local fixture extractor'
-                : allowExternalAi
-                  ? 'External provider with schema validation'
-                  : 'Local OCR worker'
-            }}
-          </dd>
-        </div>
-        <div>
-          <dt>External AI</dt>
-          <dd>{{ allowExternalAi ? 'Explicitly allowed for this document' : 'Off' }}</dd>
-        </div>
-        <div>
-          <dt>Next step</dt>
-          <dd>Human review</dd>
-        </div>
-      </dl>
-      <div class="callout callout--green">
-        <AppIcon name="shield" />
-        <p v-if="appStore.state.demoMode">
-          <strong>Demo boundary</strong>The selected browser file is not uploaded or read. This
-          explicit fixture demo uses deterministic synthetic extraction data.
-        </p>
-        <p v-else-if="allowExternalAi">
-          <strong>Consent boundary</strong>The original file stays in private storage. Only redacted
-          OCR text may be sent to the configured provider, and its response must pass a strict
-          schema before review.
-        </p>
-        <p v-else>
-          <strong>Private processing</strong>The selected file is uploaded to private object
-          storage, then processed by the local queue worker. External AI stays off.
-        </p>
-      </div>
-      <p v-if="fileError" class="form-alert" role="alert">{{ fileError }}</p>
-      <div class="wizard-actions">
-        <button class="button button--quiet" type="button" @click="step = 2">Back</button>
-        <button
-          class="button button--primary"
-          type="button"
-          :disabled="busy"
-          @click="processReceipt"
-        >
-          <span v-if="busy" class="spinner" aria-hidden="true"></span>
-          {{ busy ? 'Processing…' : 'Process receipt' }}
-        </button>
-      </div>
-    </section>
+        </section>
+      </aside>
+    </div>
   </div>
 </template>

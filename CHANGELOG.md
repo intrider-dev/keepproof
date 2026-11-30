@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Perspective v2 redesign of the web app: design tokens for light and dark themes, Golos Text, Lucide icons, top navigation with account menu and Ctrl K search, and an iPhone tab bar.
+- Overview built around the nearest deadline as a ticket, a 12-week scale and a deadline ledger; redesigned purchases, deadlines, upload, receipt review, purchase, household, notifications, privacy, account deletion, landing and sign-in pages.
+- Profile page for name, email, time zone and password; purchase editing and deletion from the purchase page.
+- Drafts: a purchase or a receipt review can be saved with `save_as_draft`; drafts keep an inactive deadline preview and schedule no reminders until they are saved for real.
+- Stylelint guard that keeps colours, spacing, radii and shadows inside the token file.
 - Laravel 13 modular-monolith API with stateful-cookie authentication, verified accounts, personal households, owner/member authorization, purchases, private receipts, notifications, exports, and privacy operations.
 - Independent strict PHP Deadline Engine with explainable return/warranty rules, manual overrides, timezone-safe calendar dates, and table/property-style boundary tests.
 - Asynchronous receipt state machine with database-authoritative dispatch leases, bounded retries, local Tesseract and deterministic extraction, human review, and safe optional-LLM contracts.
@@ -20,6 +25,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- A receipt without a return or warranty period is saved without one instead of falling back to 30 days or 12 months.
+- Return and warranty reminder intervals are edited separately, and notification settings apply as soon as they change.
+- Days left are counted in the profile time zone, and the demo data is dated relative to today.
+- Vue 3.5.46 and Vite 8.4.0 replace the versions flagged by npm audit.
 - External AI remains disabled by default and requires per-document consent; no machine-extracted deadline activates before human confirmation.
 - Redis is treated as a recoverable wake-up transport while PostgreSQL retains durable processing intent.
 - Reminder email failures after an ambiguous SMTP boundary enter `delivery_unknown` instead of being retried automatically.

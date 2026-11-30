@@ -425,7 +425,7 @@ export const getReceiptDocument = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Confirm corrected values and atomically activate calculated deadlines.
+ * Confirm corrected values and atomically activate calculated deadlines, or save them as a draft.
  */
 export const confirmExtraction = <ThrowOnError extends boolean = false>(options: Options<ConfirmExtractionData, ThrowOnError>): RequestResult<ConfirmExtractionResponses, ConfirmExtractionErrors, ThrowOnError> => (options.client ?? client).put<ConfirmExtractionResponses, ConfirmExtractionErrors, ThrowOnError>({
     security: [{

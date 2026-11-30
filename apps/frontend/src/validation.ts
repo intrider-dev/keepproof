@@ -80,7 +80,7 @@ export const validateInviteEmail = (email: string): string | undefined =>
 
 export const validateExtraction = (values: Record<string, string>): ValidationErrors => {
   const errors: ValidationErrors = {}
-  if (!values.merchant?.trim()) errors.merchant = 'Merchant is required.'
+  if (!values.merchant?.trim()) errors.merchant = 'Add the store name.'
   if (!isIsoDate(values.purchaseDate ?? '')) {
     errors.purchaseDate = 'Use a valid purchase date.'
   }
@@ -91,19 +91,24 @@ export const validateExtraction = (values: Record<string, string>): ValidationEr
   if (parseMoneyToMinor(values.total ?? '', values.currency ?? '') === undefined) {
     errors.total = 'Enter a valid non-negative total for this currency.'
   }
-  if (!values.itemName?.trim()) errors.itemName = 'Add at least one item.'
-  const returnPeriod = Number.parseInt(values.returnPeriod ?? '', 10)
-  if (!Number.isInteger(returnPeriod) || returnPeriod <= 0) {
-    errors.returnPeriod = 'Enter a positive return period.'
+  if (!values.itemName?.trim()) errors.itemName = 'Add the item you bought.'
+  // Periods may be missing from a receipt; when present they must be whole positive numbers.
+  if (!optionalPositiveWhole(values.returnPeriod)) {
+    errors.returnPeriod = 'Use a whole number of days, or leave it empty.'
   }
-  const warrantyPeriod = Number.parseInt(values.warrantyPeriod ?? '', 10)
-  if (!Number.isInteger(warrantyPeriod) || warrantyPeriod <= 0) {
-    errors.warrantyPeriod = 'Enter a positive warranty period.'
+  if (!optionalPositiveWhole(values.warrantyPeriod)) {
+    errors.warrantyPeriod = 'Use a whole number of months, or leave it empty.'
   }
   return errors
 }
 
-export const deletionPhraseIsValid = (value: string): boolean => value === 'DELETE MY ACCOUNT'
+const optionalPositiveWhole = (value: string | undefined): boolean => {
+  const trimmed = value?.trim() ?? ''
+  return trimmed === '' || (/^\d+$/.test(trimmed) && Number(trimmed) > 0 && Number(trimmed) <= 1000)
+}
+
+export const deletionPhraseIsValid = (value: string): boolean =>
+  value.trim().toUpperCase() === 'DELETE'
 
 export interface ManualPurchaseDraft {
   merchant: string

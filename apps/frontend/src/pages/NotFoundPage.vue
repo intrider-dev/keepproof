@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import BrandMark from '../components/BrandMark.vue'
+import { RouterLink } from 'vue-router'
+import AuthLayout from '../components/AuthLayout.vue'
 </script>
 
 <template>
-  <main id="main-content" class="not-found" tabindex="-1">
-    <BrandMark />
-    <p class="eyebrow">404 · Nothing stored here</p>
-    <h1>We could not find that page.</h1>
-    <p>The link may be old, or the resource may belong to another private workspace.</p>
-    <RouterLink class="button button--primary" to="/">Return to KeepProof</RouterLink>
-  </main>
+  <AuthLayout
+    title="This page doesn’t exist"
+    description="The link may be old, or the purchase was deleted by someone in your household."
+  >
+    <RouterLink class="c-button c-button--primary c-button--block" to="/app/dashboard"
+      >Go to overview</RouterLink
+    >
+  </AuthLayout>
 </template>

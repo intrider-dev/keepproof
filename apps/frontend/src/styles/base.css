@@ -1,0 +1,412 @@
+/* Reset, typography styles (.t-*) and layout primitives (.l-*) for the Perspective system. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-text);
+  font-size: 100%;
+  font-synthesis: none;
+  text-rendering: optimizelegibility;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: var(--space-0);
+  background: var(--color-bg-canvas);
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ol,
+ul,
+dl,
+dd,
+figure {
+  margin: var(--space-0);
+}
+
+ol,
+ul {
+  padding: var(--space-0);
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: var(--space-0);
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Route changes move focus to <main tabindex="-1"> for screen readers; no ring on that container. */
+[tabindex='-1']:focus-visible {
+  box-shadow: none;
+}
+
+::selection {
+  background: var(--color-brand-signal);
+  color: var(--color-text-on-brand);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.tabular,
+time,
+data {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Typography: 24 styles from the Figma text styles, sizes in rem. */
+.t-display-xl,
+.t-display-lg,
+.t-display-md,
+.t-heading-large-title,
+.t-heading-xl,
+.t-numeric-hero,
+.t-numeric-display {
+  font-family: var(--font-family-display);
+  font-weight: var(--font-weight-display);
+}
+
+.t-display-xl {
+  font-size: 4.5rem;
+  line-height: 4.5rem;
+  letter-spacing: -2px;
+}
+
+.t-display-lg {
+  font-size: 3.5rem;
+  line-height: 3.75rem;
+  letter-spacing: -1.5px;
+}
+
+.t-display-md {
+  font-size: 2.5rem;
+  line-height: 2.75rem;
+  letter-spacing: -1px;
+}
+
+.t-heading-large-title {
+  font-size: 2.125rem;
+  line-height: 2.5rem;
+  letter-spacing: -0.5px;
+}
+
+.t-heading-xl {
+  font-size: 1.75rem;
+  line-height: 2rem;
+  letter-spacing: -0.5px;
+}
+
+.t-heading-lg {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+  letter-spacing: -0.5px;
+}
+
+.t-heading-md {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+
+.t-heading-sm {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+.t-body-lg {
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5rem;
+}
+
+.t-body-lg-strong {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+}
+
+.t-body-md {
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+}
+
+.t-body-md-strong {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.t-body-sm {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+}
+
+.t-caption-md {
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1rem;
+}
+
+.t-caption-strong {
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+}
+
+.t-label-lg {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.t-label-md {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.t-label-sm {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1rem;
+}
+
+.t-numeric-hero {
+  font-size: 6rem;
+  line-height: 6rem;
+  letter-spacing: -3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-numeric-display {
+  font-size: 3rem;
+  line-height: 3rem;
+  letter-spacing: -1.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-numeric-lg {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 2rem;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-numeric-md {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-numeric-sm {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-numeric-xs {
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-secondary {
+  color: var(--color-text-secondary);
+}
+
+.t-tertiary {
+  color: var(--color-text-tertiary);
+}
+
+.t-critical {
+  color: var(--color-text-critical);
+}
+
+.t-attention {
+  color: var(--color-text-attention);
+}
+
+/* Layout: 12 x 90 on 1344 (desktop), 8 x 74 on 704 (tablet), 6 x 53 on 358 (iPhone). */
+.l-container {
+  width: 100%;
+  max-width: var(--layout-max-width);
+  margin-inline: auto;
+  padding-inline: var(--space-page);
+}
+
+.l-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--space-gutter);
+}
+
+.l-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.l-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Main column = 8 columns, side column = 4; collapses to one column below the desktop grid. */
+.l-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  column-gap: var(--space-gutter);
+  row-gap: var(--space-8);
+  align-items: start;
+}
+
+.l-workspace--halves {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.l-workspace--review {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 100;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-inverse);
+  color: var(--color-text-on-inverse);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+.text-link {
+  border-radius: var(--radius-2xs);
+  color: var(--color-text-primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .text-link:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+@media (width < 1024px) {
+  :root {
+    --space-page: var(--space-8);
+    --space-gutter: var(--space-4);
+  }
+
+  .l-workspace,
+  .l-workspace--halves,
+  .l-workspace--review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 640px) {
+  :root {
+    --space-page: var(--space-4);
+    --space-gutter: var(--space-2);
+  }
+
+  /* iOS zooms into inputs smaller than 16 px. */
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

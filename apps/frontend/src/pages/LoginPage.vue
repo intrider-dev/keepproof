@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import AppIcon from '../components/AppIcon.vue'
-import BrandMark from '../components/BrandMark.vue'
 import type { UserResponse } from '../api/generated'
+import AppIcon from '../components/AppIcon.vue'
+import AuthLayout from '../components/AuthLayout.vue'
+import KpField from '../components/KpField.vue'
 import { ApiProblem, apiRequest } from '../lib/api'
 import { appStore } from '../stores/app'
 import { validateLogin, type ValidationErrors } from '../validation'
@@ -12,8 +13,13 @@ const route = useRoute()
 const router = useRouter()
 const form = reactive({ email: '', password: '' })
 const errors = ref<ValidationErrors>({})
-const requestError = ref('')
+const requestError = ref(
+  route.query.unavailable === '1'
+    ? 'KeepProof can’t reach the server right now. Try again in a moment.'
+    : '',
+)
 const busy = ref(false)
+// Local builds offer the seeded demo account; production builds set VITE_DEMO_MODE=false.
 const demoEnabled = import.meta.env.VITE_DEMO_MODE !== 'false'
 
 const fillDemo = (): void => {
@@ -27,7 +33,12 @@ const submit = async (): Promise<void> => {
   if (busy.value) return
   errors.value = validateLogin(form.email, form.password)
   requestError.value = ''
-  if (Object.keys(errors.value).length) return
+  if (Object.keys(errors.value).length) {
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+    )
+    return
+  }
 
   busy.value = true
   try {
@@ -42,7 +53,9 @@ const submit = async (): Promise<void> => {
     }
     const redirect =
       typeof route.query.redirect === 'string' ? route.query.redirect : '/app/dashboard'
-    await router.push(redirect)
+    await router.push(
+      redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/app/dashboard',
+    )
   } catch (error) {
     requestError.value =
       error instanceof ApiProblem ? error.problem.detail : 'Sign in failed. Please try again.'
@@ -53,79 +66,55 @@ const submit = async (): Promise<void> => {
 </script>
 
 <template>
-  <main id="main-content" class="auth-page" tabindex="-1">
-    <section class="auth-panel" aria-labelledby="login-title">
-      <RouterLink class="brand" to="/"><BrandMark /><span>KeepProof</span></RouterLink>
-      <div class="auth-panel__heading">
-        <p class="eyebrow">Welcome back</p>
-        <h1 id="login-title">Sign in to your proof</h1>
-        <p>Return windows, warranties, and receipts—right where you left them.</p>
-      </div>
-
-      <div v-if="demoEnabled" class="demo-credentials">
-        <div>
-          <AppIcon name="spark" :size="18" />
-          <span
-            ><strong>Local demo</strong><small>demo@keepproof.local · KeepProof!2026</small></span
-          >
-        </div>
-        <button class="text-button" type="button" @click="fillDemo">Fill credentials</button>
-      </div>
-
-      <form class="form-stack" novalidate @submit.prevent="submit">
-        <div class="field">
-          <label for="login-email">Email address</label>
-          <input
-            id="login-email"
-            v-model="form.email"
-            class="input"
-            type="email"
-            autocomplete="email"
-            :aria-invalid="Boolean(errors.email)"
-            :aria-describedby="errors.email ? 'login-email-error' : undefined"
-          />
-          <p v-if="errors.email" id="login-email-error" class="field-error">{{ errors.email }}</p>
-        </div>
-        <div class="field">
-          <div class="label-row">
-            <label for="login-password">Password</label>
-            <RouterLink class="inline-link" to="/forgot-password">Forgot password?</RouterLink>
-          </div>
-          <input
-            id="login-password"
-            v-model="form.password"
-            class="input"
-            type="password"
-            autocomplete="current-password"
-            :aria-invalid="Boolean(errors.password)"
-            :aria-describedby="errors.password ? 'login-password-error' : undefined"
-          />
-          <p v-if="errors.password" id="login-password-error" class="field-error">
-            {{ errors.password }}
-          </p>
-        </div>
-        <p v-if="requestError" class="form-alert" role="alert">{{ requestError }}</p>
-        <button class="button button--primary button--full" type="submit" :disabled="busy">
-          <span v-if="busy" class="spinner" aria-hidden="true"></span>
-          {{ busy ? 'Signing in…' : 'Sign in' }}
-        </button>
-      </form>
-
-      <p class="auth-switch">
-        New to KeepProof?
-        <RouterLink to="/register">Create a private account</RouterLink>
+  <AuthLayout title="Sign in">
+    <form class="auth-form" novalidate @submit.prevent="submit">
+      <KpField v-slot="{ id, describedBy, invalid }" label="Email" :error="errors.email">
+        <input
+          :id="id"
+          v-model="form.email"
+          class="c-input"
+          type="email"
+          autocomplete="email"
+          :aria-describedby="describedBy"
+          :aria-invalid="invalid"
+        />
+      </KpField>
+      <KpField v-slot="{ id, describedBy, invalid }" label="Password" :error="errors.password">
+        <input
+          :id="id"
+          v-model="form.password"
+          class="c-input"
+          type="password"
+          autocomplete="current-password"
+          :aria-describedby="describedBy"
+          :aria-invalid="invalid"
+        />
+      </KpField>
+      <RouterLink class="text-link auth-form__forgot t-body-md" to="/forgot-password"
+        >Forgot password?</RouterLink
+      >
+      <p v-if="requestError" class="c-field__helper c-field__helper--error" role="alert">
+        <AppIcon name="circle-alert" :size="16" /> {{ requestError }}
       </p>
-    </section>
-    <aside class="auth-story auth-story--login" aria-label="KeepProof privacy summary">
-      <div class="auth-story__card">
-        <span class="feature-icon feature-icon--large"><AppIcon name="shield" :size="27" /></span>
-        <blockquote>“My receipts stay useful without becoming somebody else’s data.”</blockquote>
-        <p>A product principle, not a customer testimonial.</p>
-      </div>
-      <div class="auth-story__foot">
-        <AppIcon name="check" :size="18" />
-        External AI is off by default.
-      </div>
-    </aside>
-  </main>
+      <button
+        class="c-button c-button--primary c-button--block"
+        type="submit"
+        :disabled="busy"
+        :aria-busy="busy"
+      >
+        <AppIcon v-if="busy" name="loader-circle" />
+        {{ busy ? 'Signing in…' : 'Sign in' }}
+      </button>
+    </form>
+    <template #footer>
+      New to KeepProof? <RouterLink class="text-link" to="/register">Create an account</RouterLink>
+      <template v-if="demoEnabled">
+        <br />
+        Running locally?
+        <button class="c-button c-button--link" type="button" @click="fillDemo">
+          Fill the demo account
+        </button>
+      </template>
+    </template>
+  </AuthLayout>
 </template>

@@ -2,34 +2,52 @@
 import { computed, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import KpField from '../components/KpField.vue'
 import PageHeader from '../components/PageHeader.vue'
-import { appStore } from '../stores/app'
 import { ApiProblem } from '../lib/api'
+import { pluralize } from '../lib/format'
+import { firstName } from '../lib/people'
+import { appStore } from '../stores/app'
 import { deletionPhraseIsValid } from '../validation'
 
 const router = useRouter()
 const phrase = ref('')
 const password = ref('')
-const understood = ref(false)
 const busy = ref(false)
-const attempted = ref(false)
 const requestError = ref('')
+const passwordError = ref('')
+
+const me = computed(() =>
+  appStore.state.members.find((member) => member.email === appStore.state.user.email),
+)
+const others = computed(() => appStore.state.members.filter((member) => member !== me.value))
+const isOwner = computed(() => me.value?.role === 'Owner')
+// The API refuses to delete an owner who still shares the household (HTTP 409).
+const blockedByMembers = computed(() => isOwner.value && others.value.length > 0)
+const receiptFiles = computed(
+  () => appStore.state.purchases.filter((purchase) => purchase.document?.retainOriginal).length,
+)
 
 const canDelete = computed(
-  () => deletionPhraseIsValid(phrase.value) && password.value.length > 0 && understood.value,
+  () =>
+    deletionPhraseIsValid(phrase.value) &&
+    (appStore.state.demoMode || password.value.length > 0) &&
+    !blockedByMembers.value,
 )
 
 const submit = async (): Promise<void> => {
-  attempted.value = true
   if (busy.value || !canDelete.value) return
   busy.value = true
   requestError.value = ''
+  passwordError.value = ''
   try {
     await appStore.deleteAccount(password.value)
     await router.push({ path: '/', query: { deleted: '1' } })
-  } catch (caught) {
-    requestError.value =
-      caught instanceof ApiProblem ? caught.problem.detail : 'The account could not be deleted.'
+  } catch (error) {
+    const detail =
+      error instanceof ApiProblem ? error.problem.detail : 'The account could not be deleted.'
+    if (error instanceof ApiProblem && error.problem.status === 422) passwordError.value = detail
+    else requestError.value = detail
   } finally {
     busy.value = false
   }
@@ -37,91 +55,106 @@ const submit = async (): Promise<void> => {
 </script>
 
 <template>
-  <div class="page-stack delete-page">
-    <nav class="breadcrumbs" aria-label="Breadcrumb">
-      <RouterLink to="/app/privacy">Privacy & data</RouterLink><span aria-hidden="true">/</span
-      ><span aria-current="page">Delete account</span>
-    </nav>
-    <PageHeader
-      eyebrow="Permanent action"
-      title="Delete your KeepProof account"
-      description="Fixture mode clears browser state. Connected mode first removes private files, then relational account data."
-    />
+  <div class="settings-page">
+    <PageHeader title="Delete your account" :back="{ to: '/app/privacy', label: 'Privacy' }" />
 
-    <div class="delete-layout">
-      <section class="panel delete-form-card">
-        <div class="danger-heading">
-          <span><AppIcon name="shield" :size="24" /></span>
-          <div>
-            <h2>This cannot be undone</h2>
-            <p>Export anything you want to keep before continuing.</p>
+    <div class="l-workspace">
+      <form class="settings-page__main" novalidate @submit.prevent="submit">
+        <section class="c-section" aria-labelledby="will-delete">
+          <div class="c-section__header">
+            <h2 id="will-delete" class="c-section__title c-section__titles">This will delete</h2>
           </div>
-        </div>
-        <ul class="deletion-list">
-          <li>
-            <AppIcon name="check" :size="17" /> Profile, preferences, and in-app notifications
-          </li>
-          <li><AppIcon name="check" :size="17" /> Sole-owned household purchases and deadlines</li>
-          <li><AppIcon name="check" :size="17" /> Private receipt files and generated exports</li>
-        </ul>
-        <form class="form-stack" @submit.prevent="submit">
-          <div class="field">
-            <label for="delete-password">Confirm your password</label>
+          <ul class="deletion-list">
+            <li>
+              <AppIcon name="trash-2" />
+              Your account and sign-in for {{ appStore.state.user.email }}
+            </li>
+            <li v-if="isOwner && !blockedByMembers">
+              <AppIcon name="trash-2" />
+              The {{ appStore.state.user.householdName }} household, because you are its owner
+            </li>
+            <li v-if="isOwner && !blockedByMembers">
+              <AppIcon name="trash-2" />
+              {{ pluralize(appStore.state.purchases.length, 'purchase') }},
+              {{ pluralize(receiptFiles, 'receipt file') }} and all reminders
+            </li>
+          </ul>
+          <p v-if="blockedByMembers" class="c-banner c-banner--attention" role="status">
+            <AppIcon name="users" />
+            <span>
+              {{ others.map((member) => firstName(member.name)).join(', ') }}
+              {{ others.length === 1 ? 'shares' : 'share' }} this household. Make someone else the
+              owner or remove them in
+              <RouterLink class="text-link" to="/app/household">Household</RouterLink>
+              first, so their purchases aren’t deleted with your account.
+            </span>
+          </p>
+          <p v-else-if="!isOwner" class="t-body-md t-secondary">
+            Purchases you added stay with the {{ appStore.state.user.householdName }} household.
+          </p>
+        </section>
+
+        <section class="c-section" aria-labelledby="confirm-title">
+          <div class="c-section__header">
+            <h2 id="confirm-title" class="c-section__title c-section__titles">Confirm</h2>
+          </div>
+          <KpField
+            v-slot="{ id, describedBy }"
+            label="Type DELETE to confirm"
+            hint="Case doesn’t matter."
+          >
             <input
-              id="delete-password"
+              :id="id"
+              v-model="phrase"
+              class="c-input"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              :aria-describedby="describedBy"
+            />
+          </KpField>
+          <KpField
+            v-if="!appStore.state.demoMode"
+            v-slot="{ id, describedBy, invalid }"
+            label="Your password"
+            :error="passwordError"
+          >
+            <input
+              :id="id"
               v-model="password"
-              class="input"
+              class="c-input"
               type="password"
               autocomplete="current-password"
-              :aria-invalid="attempted && !password"
+              :aria-describedby="describedBy"
+              :aria-invalid="invalid"
             />
-            <p v-if="attempted && !password" class="field-error">Enter your password.</p>
-          </div>
-          <div class="field">
-            <label for="delete-phrase">Type <strong>DELETE MY ACCOUNT</strong></label>
-            <input
-              id="delete-phrase"
-              v-model="phrase"
-              class="input"
-              autocomplete="off"
-              :aria-invalid="attempted && !deletionPhraseIsValid(phrase)"
-            />
-            <p v-if="attempted && !deletionPhraseIsValid(phrase)" class="field-error">
-              Type the confirmation phrase exactly.
-            </p>
-          </div>
-          <label class="danger-check">
-            <input v-model="understood" type="checkbox" />
-            <span
-              >I understand that this permanently removes my account data and signs me out.</span
+          </KpField>
+          <p v-if="requestError" class="c-field__helper c-field__helper--error" role="alert">
+            <AppIcon name="circle-alert" :size="16" /> {{ requestError }}
+          </p>
+          <div class="form-actions">
+            <RouterLink class="c-button c-button--secondary" to="/app/privacy"
+              >Keep my account</RouterLink
             >
-          </label>
-          <p v-if="requestError" class="form-alert" role="alert">{{ requestError }}</p>
-          <button
-            class="button button--danger button--full"
-            type="submit"
-            :disabled="busy || !canDelete"
-          >
-            <span v-if="busy" class="spinner" aria-hidden="true"></span>
-            {{ busy ? 'Deleting account data…' : 'Permanently delete account' }}
-          </button>
-        </form>
-      </section>
-
-      <aside class="page-stack page-stack--compact">
-        <section class="panel">
-          <p class="eyebrow">Before deleting</p>
-          <h2>Take your data with you</h2>
-          <p>Return to privacy controls to download a synthetic JSON export first.</p>
-          <RouterLink class="button button--secondary button--full" to="/app/privacy"
-            ><AppIcon name="package" :size="18" /> Export instead</RouterLink
-          >
+            <button
+              class="c-button c-button--danger"
+              type="submit"
+              :disabled="!canDelete || busy"
+              :aria-busy="busy"
+            >
+              {{ busy ? 'Deleting…' : 'Delete account' }}
+            </button>
+          </div>
         </section>
-        <div class="legal-note">
-          <AppIcon name="users" />
+      </form>
+
+      <aside class="c-note-stack">
+        <div class="c-note">
+          <h2>Want to keep your receipts?</h2>
           <p>
-            <strong>Shared household safeguard.</strong> In connected mode, owners must transfer
-            ownership before deleting an account that has other members.
+            Download everything first from
+            <RouterLink class="text-link" to="/app/privacy">Privacy</RouterLink>. After deletion we
+            can’t restore anything.
           </p>
         </div>
       </aside>

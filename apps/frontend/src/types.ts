@@ -1,12 +1,21 @@
 export type PurchaseStatus = 'active' | 'archived' | 'draft' | 'needs_review'
 export type DeadlineType = 'return' | 'warranty'
 export type DeadlineUrgency = 'soon' | 'upcoming' | 'later' | 'past'
+export type PeriodUnit = 'days' | 'months' | 'years'
+export type CountingConvention = 'purchase_day_inclusive' | 'purchase_day_exclusive'
 
 export interface PurchaseItem {
   id: string
   name: string
   quantity: number
   unitPriceMinor: number
+  serialNumber?: string | null
+}
+
+export interface PeriodTerms {
+  quantity: number
+  unit: PeriodUnit
+  countingConvention: CountingConvention
 }
 
 export interface Deadline {
@@ -15,9 +24,21 @@ export interface Deadline {
   dueOn: string
   daysLeft: number
   urgency: DeadlineUrgency
+  /** Engine summary, e.g. "30 calendar days; purchase day excluded." */
   rule: string
   explanation: string
   reminders: number[]
+  source?: 'calculated' | 'manual_override'
+}
+
+export interface PurchaseDocumentInfo {
+  id: string
+  filename: string
+  mimeType: string
+  sizeBytes: number
+  retainOriginal: boolean
+  state: string
+  processedAt: string | null
 }
 
 export interface Purchase {
@@ -29,12 +50,20 @@ export interface Purchase {
   currency: string
   totalMinor: number
   country: string
+  countryCode?: string
   notes: string
   items: PurchaseItem[]
   documentId?: string
   documentName?: string
+  document?: PurchaseDocumentInfo
+  returnTerms?: PeriodTerms | null
+  warrantyTerms?: PeriodTerms | null
+  manualReturnReason?: string | null
+  manualWarrantyReason?: string | null
   returnDeadline?: Deadline
   warrantyDeadline?: Deadline
+  activatedAt?: string | null
+  createdAt?: string | null
 }
 
 export type ExtractionFieldKey =
@@ -56,7 +85,9 @@ export interface ExtractionField {
   confidence: number
   source: string
   errors: string[]
-  inputMode?: 'text' | 'decimal'
+  /** False when the extractor returned nothing for this key. */
+  found?: boolean
+  inputMode?: 'text' | 'decimal' | 'numeric'
   type?: 'text' | 'date'
 }
 
@@ -67,6 +98,8 @@ export interface ReceiptDocument {
   state: 'needs_review' | 'ready'
   localOnly: boolean
   fields: ExtractionField[]
+  mimeType?: string
+  createdAt?: string | null
 }
 
 export interface HouseholdMember {
@@ -81,6 +114,7 @@ export interface NotificationPreferences {
   inApp: boolean
   email: boolean
   reminderDays: number[]
+  warrantyReminderDays: number[]
   quietHours: boolean
   quietFrom: string
   quietUntil: string

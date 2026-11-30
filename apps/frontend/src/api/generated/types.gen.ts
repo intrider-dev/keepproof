@@ -111,6 +111,10 @@ export type PurchaseInput = {
     manual_warranty_reason?: string | null;
     notes?: string | null;
     items: Array<PurchaseItemInput>;
+    /**
+     * Keep the purchase as a draft: deadlines are calculated as an inactive preview and no reminders are scheduled. Saving again without this flag activates the purchase. An active purchase cannot be turned back into a draft.
+     */
+    save_as_draft?: boolean;
 };
 
 export type PurchaseItem = PurchaseItemInput & {
@@ -1046,7 +1050,7 @@ export type CreatePurchaseError = CreatePurchaseErrors[keyof CreatePurchaseError
 
 export type CreatePurchaseResponses = {
     /**
-     * Manually entered purchase with active calculated deadlines.
+     * Manually entered purchase with active calculated deadlines, or a draft with inactive previews.
      */
     201: PurchaseResponse;
 };
@@ -1251,7 +1255,7 @@ export type ConfirmExtractionError = ConfirmExtractionErrors[keyof ConfirmExtrac
 
 export type ConfirmExtractionResponses = {
     /**
-     * Human-confirmed document and active purchase.
+     * Human-confirmed document and active purchase. With save_as_draft the document stays in review and the purchase is a draft.
      */
     200: ReceiptDocumentResponse;
 };
