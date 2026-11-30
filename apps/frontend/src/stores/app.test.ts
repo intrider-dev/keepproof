@@ -65,6 +65,7 @@ describe('connected application store', () => {
           inApp: true,
           email: false,
           reminderDays: [14, 7],
+          warrantyReminderDays: [30, 14],
           quietHours: true,
           quietFrom: '23:00',
           quietUntil: '06:30',
@@ -75,7 +76,8 @@ describe('connected application store', () => {
     expect(appStore.state.preferences).toEqual({
       inApp: true,
       email: false,
-      reminderDays: [30, 14, 7],
+      reminderDays: [14, 7],
+      warrantyReminderDays: [30, 14],
       quietHours: true,
       quietFrom: '23:00',
       quietUntil: '06:30',
@@ -258,7 +260,8 @@ describe('connected application store', () => {
       merchant: 'Northstar Home',
       intervalDays: 3,
     })
-    expect(appStore.state.preferences.reminderDays).toEqual([30, 7, 3, 1])
+    expect(appStore.state.preferences.reminderDays).toEqual([7, 3, 1])
+    expect(appStore.state.preferences.warrantyReminderDays).toEqual([30, 7])
     expect(fetchMock).toHaveBeenCalledTimes(6)
   })
 

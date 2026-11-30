@@ -3,10 +3,15 @@ import { computed, nextTick, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
-import ExtractionFieldEditor from '../components/ExtractionFieldEditor.vue'
 import PageHeader from '../components/PageHeader.vue'
-import { appStore } from '../stores/app'
+import ReviewField from '../components/ReviewField.vue'
 import { ApiProblem } from '../lib/api'
+import { addPeriod } from '../lib/dates'
+import { remindersSentence } from '../lib/deadlines'
+import { formatDate, formatShortWeekday, pluralize } from '../lib/format'
+import { openOriginalReceipt, readableError } from '../lib/purchase-actions'
+import { appStore } from '../stores/app'
+import type { ExtractionField } from '../types'
 import { validateExtraction, type ValidationErrors } from '../validation'
 
 const route = useRoute()
@@ -14,34 +19,93 @@ const router = useRouter()
 const document = computed(() => appStore.documentById(String(route.params.documentId)))
 const values = reactive<Record<string, string>>({})
 const errors = ref<ValidationErrors>({})
-const acknowledged = ref(false)
-const acknowledgementError = ref('')
 const busy = ref(false)
 const requestError = ref('')
+const activeKey = ref<ExtractionField['key']>('total')
 
 for (const field of document.value?.fields ?? []) values[field.key] = field.value
 
-const confidenceAverage = computed(() => {
-  const fields = document.value?.fields ?? []
-  if (!fields.length) return 0
-  return Math.round(
-    (fields.reduce((sum, field) => sum + field.confidence, 0) / fields.length) * 100,
-  )
+const fieldFor = (key: ExtractionField['key']): ExtractionField | undefined =>
+  document.value?.fields.find((field) => field.key === key)
+
+const needsCheck = (field: ExtractionField): boolean =>
+  field.found === false || field.confidence < 0.9 || field.errors.length > 0
+
+const confidentCount = computed(
+  () => document.value?.fields.filter((field) => !needsCheck(field)).length ?? 0,
+)
+const total = computed(() => document.value?.fields.length ?? 0)
+const toCheck = computed(() => document.value?.fields.filter(needsCheck) ?? [])
+
+const headerAside = computed(() => {
+  if (!toCheck.value.length)
+    return `All ${total.value} details came straight from the receipt. Check them once, then save.`
+  const names = toCheck.value.map((field) => field.label.toLowerCase())
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  return `${confidentCount.value} of ${total.value} details came straight from the receipt. Check the ${list}, then save.`
 })
 
-const warningCount = computed(
-  () => document.value?.fields.filter((field) => field.errors.length).length ?? 0,
-)
+// Receipt lines rebuilt from what was read; focusing a field highlights its line.
+const receiptGroups = computed(() => [
+  [
+    { key: 'merchant', label: values.merchant || 'Store', value: '' },
+    { key: 'orderNumber', label: 'Receipt', value: values.orderNumber },
+    { key: 'purchaseDate', label: 'Purchase date', value: values.purchaseDate },
+  ],
+  [{ key: 'itemName', label: values.itemName || 'Item', value: '' }],
+  [{ key: 'total', label: `Total ${values.currency ?? ''}`.trim(), value: values.total }],
+  [
+    {
+      key: 'returnPeriod',
+      label: 'Returns accepted within',
+      value: values.returnPeriod ? pluralize(Number(values.returnPeriod), 'day') : '—',
+    },
+    {
+      key: 'warrantyPeriod',
+      label: 'Limited warranty',
+      value: values.warrantyPeriod ? pluralize(Number(values.warrantyPeriod), 'month') : '—',
+    },
+  ],
+])
+
+const activeField = computed(() => fieldFor(activeKey.value))
+
+const wholeNumber = (value: string | undefined): number | undefined => {
+  const parsed = Number.parseInt(value ?? '', 10)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+}
+
+// Preview only: the deadline engine recalculates on save and its result is authoritative.
+const preview = computed(() => {
+  const purchaseDate = /^\d{4}-\d{2}-\d{2}$/.test(values.purchaseDate ?? '')
+    ? values.purchaseDate
+    : undefined
+  const returnDays = wholeNumber(values.returnPeriod)
+  const warrantyMonths = wholeNumber(values.warrantyPeriod)
+  const date = purchaseDate ? formatDate(purchaseDate, { day: 'numeric', month: 'long' }) : ''
+  return {
+    returnBy: purchaseDate && returnDays ? addPeriod(purchaseDate, returnDays, 'days') : undefined,
+    returnRule:
+      purchaseDate && returnDays
+        ? `${pluralize(returnDays, 'day')} after ${date}. ${remindersSentence(appStore.state.preferences.reminderDays, '')}.`
+        : 'Add the return window to get a date.',
+    warrantyUntil:
+      purchaseDate && warrantyMonths
+        ? addPeriod(purchaseDate, warrantyMonths, 'months')
+        : undefined,
+    warrantyRule:
+      purchaseDate && warrantyMonths
+        ? `${pluralize(warrantyMonths, 'month')} from ${date}. ${remindersSentence(appStore.state.preferences.warrantyReminderDays, '')}.`
+        : 'Add the warranty period to get a date.',
+  }
+})
 
 const submit = async (): Promise<void> => {
   if (busy.value || !document.value) return
   errors.value = validateExtraction(values)
-  acknowledgementError.value = acknowledged.value ? '' : 'Confirm that you reviewed the values.'
-  if (Object.keys(errors.value).length || acknowledgementError.value) {
+  if (Object.keys(errors.value).length) {
     await nextTick()
-    globalThis.document
-      .querySelector<HTMLElement>('[aria-invalid="true"], #review-acknowledgement')
-      ?.focus()
+    globalThis.document.querySelector<HTMLElement>('.c-review-field [aria-invalid="true"]')?.focus()
     return
   }
 
@@ -56,124 +120,203 @@ const submit = async (): Promise<void> => {
         ? error.problem.detail
         : error instanceof Error
           ? error.message
-          : 'Purchase confirmation failed.'
+          : 'The purchase could not be saved.'
   } finally {
     busy.value = false
+  }
+}
+
+const openOriginal = async (): Promise<void> => {
+  try {
+    await openOriginalReceipt(document.value?.id)
+  } catch (error) {
+    appStore.showToast(readableError(error, 'The original could not be opened.'), 'danger')
   }
 }
 </script>
 
 <template>
-  <div v-if="document" class="page-stack review-page">
-    <nav class="breadcrumbs" aria-label="Breadcrumb">
-      <RouterLink to="/app/purchases">Purchases</RouterLink><span aria-hidden="true">/</span
-      ><span aria-current="page">Review extraction</span>
-    </nav>
+  <div v-if="!document" class="review-page">
     <PageHeader
-      eyebrow="Human review required"
-      title="Check what KeepProof found"
-      description="Compare every proposed value with the receipt. Your edits become the source of truth only when you confirm."
+      title="Check what we read"
+      :back="{ to: '/app/purchases/new', label: 'Add purchase' }"
+    />
+    <EmptyState
+      title="This receipt is not waiting for review"
+      description="It may already be saved, or it belongs to another household. Upload it again if you still need it."
+    >
+      <RouterLink class="c-button c-button--secondary" to="/app/purchases"
+        >Go to purchases</RouterLink
+      >
+    </EmptyState>
+  </div>
+
+  <div v-else class="review-page">
+    <PageHeader
+      title="Check what we read"
+      :back="{ to: '/app/dashboard', label: 'Cancel and go back' }"
+      :aside="headerAside"
     />
 
-    <div class="review-layout">
-      <aside class="receipt-inspector">
-        <div class="receipt-inspector__top">
-          <div>
-            <p class="eyebrow">Source document</p>
-            <h2>{{ document.filename }}</h2>
-          </div>
-          <span class="local-badge"><AppIcon name="shield" :size="15" /> Local</span>
-        </div>
-        <div class="synthetic-receipt">
-          <div class="synthetic-receipt__merchant">BRIGHTLINE HOME</div>
-          <p>18 JUL 2026 · BH-73104</p>
-          <hr />
-          <div><span>LINEN FLOOR LAMP</span><span>$139.50</span></div>
-          <div><span>SUBTOTAL</span><span>$129.17</span></div>
-          <div><span>TAX</span><span>$10.33</span></div>
-          <hr />
-          <div class="synthetic-receipt__total"><span>TOTAL USD</span><span>$139.50</span></div>
-          <p class="synthetic-receipt__policy">
-            RETURNS WITHIN 30 DAYS<br />12 MONTH LIMITED WARRANTY
-          </p>
-        </div>
-        <div class="extraction-summary">
-          <div>
-            <strong>{{ confidenceAverage }}%</strong><span>Average confidence</span>
-          </div>
-          <div>
-            <strong>{{ warningCount }}</strong
-            ><span>Fields to double-check</span>
-          </div>
-        </div>
-        <p class="panel-note">
-          <AppIcon name="shield" :size="16" /> OCR text is stored separately from confirmed purchase
-          data.
-        </p>
-      </aside>
-
-      <form class="review-form" novalidate @submit.prevent="submit">
-        <div class="review-form__intro">
-          <div>
-            <p class="eyebrow">Extracted fields</p>
-            <h2>Purchase details</h2>
-          </div>
-          <span>{{ document.fields.length }} fields</span>
-        </div>
-        <div class="confidence-legend" aria-label="Confidence legend">
-          <span><i class="legend-dot legend-dot--high"></i>90–100% high</span>
-          <span><i class="legend-dot legend-dot--medium"></i>80–89% check</span>
-          <span><i class="legend-dot legend-dot--low"></i>Below 80% review closely</span>
-        </div>
-
-        <ExtractionFieldEditor
-          v-for="field in document.fields"
-          :key="field.key"
-          v-model="values[field.key]"
-          :field="field"
-          :error="errors[field.key]"
-        />
-
-        <div class="review-confirmation">
-          <label>
-            <input
-              id="review-acknowledgement"
-              v-model="acknowledged"
-              type="checkbox"
-              :aria-invalid="Boolean(acknowledgementError)"
-              :aria-describedby="acknowledgementError ? 'acknowledgement-error' : undefined"
-            />
-            <span
-              ><strong>I checked these values against the receipt.</strong
-              ><small
-                >KeepProof will calculate and activate deadlines from the confirmed details.</small
-              ></span
-            >
-          </label>
-          <p v-if="acknowledgementError" id="acknowledgement-error" class="field-error">
-            {{ acknowledgementError }}
-          </p>
-        </div>
-
-        <p v-if="requestError" class="form-alert" role="alert">{{ requestError }}</p>
-
-        <div class="sticky-form-actions">
-          <RouterLink class="button button--quiet" to="/app/purchases">Save for later</RouterLink>
-          <button class="button button--primary" type="submit" :disabled="busy">
-            <span v-if="busy" class="spinner" aria-hidden="true"></span>
-            {{ busy ? 'Activating deadlines…' : 'Confirm purchase details' }}
+    <div class="l-workspace l-workspace--review review-page__workspace">
+      <section class="c-receipt-panel review-page__receipt" aria-label="Receipt">
+        <div class="c-receipt-panel__header">
+          <p class="c-receipt-panel__name t-body-md-strong">{{ document.filename }}</p>
+          <button
+            class="c-button c-button--ghost c-button--sm c-button--has-icon"
+            type="button"
+            @click="openOriginal"
+          >
+            <AppIcon name="external-link" :size="16" /> Open original
           </button>
         </div>
+        <div class="c-receipt-paper" aria-hidden="true">
+          <div v-for="(group, index) in receiptGroups" :key="index" class="c-receipt-paper__group">
+            <p
+              v-for="line in group"
+              :key="line.key"
+              class="c-receipt-paper__line"
+              :class="{ 'c-receipt-paper__line--active': line.key === activeKey }"
+            >
+              <span>{{ line.label }}</span
+              ><span>{{ line.value }}</span>
+            </p>
+          </div>
+        </div>
+        <p v-if="activeField" class="c-receipt-panel__legend">
+          <span class="c-receipt-panel__swatch"></span>
+          {{
+            activeField.found === false
+              ? `No ${activeField.label.toLowerCase()} on this receipt.`
+              : `${activeField.source}, used for the ${activeField.label.toLowerCase()}.`
+          }}
+          Click any field to see its line.
+        </p>
+      </section>
+
+      <form class="review-page__form" novalidate @submit.prevent="submit">
+        <section class="c-section" aria-labelledby="review-purchase">
+          <div class="c-section__header">
+            <h2 id="review-purchase" class="c-section__title">Purchase</h2>
+          </div>
+          <div class="form-grid">
+            <ReviewField
+              v-if="fieldFor('merchant')"
+              v-model="values.merchant"
+              :field="fieldFor('merchant')!"
+              :error="errors.merchant"
+              @focus="activeKey = $event"
+            />
+            <ReviewField
+              v-if="fieldFor('purchaseDate')"
+              v-model="values.purchaseDate"
+              :field="fieldFor('purchaseDate')!"
+              :error="errors.purchaseDate"
+              @focus="activeKey = $event"
+            />
+            <ReviewField
+              v-if="fieldFor('total')"
+              v-model="values.total"
+              :field="fieldFor('total')!"
+              :error="errors.total || errors.currency"
+              :unit="values.currency"
+              @focus="activeKey = $event"
+            />
+            <ReviewField
+              v-if="fieldFor('orderNumber')"
+              v-model="values.orderNumber"
+              :field="fieldFor('orderNumber')!"
+              @focus="activeKey = $event"
+            />
+            <ReviewField
+              v-if="fieldFor('itemName')"
+              v-model="values.itemName"
+              :field="fieldFor('itemName')!"
+              :error="errors.itemName"
+              @focus="activeKey = $event"
+            />
+            <ReviewField
+              v-if="fieldFor('country')"
+              v-model="values.country"
+              :field="fieldFor('country')!"
+              :error="errors.country"
+              @focus="activeKey = $event"
+            />
+          </div>
+        </section>
+
+        <section class="c-section" aria-labelledby="review-deadlines">
+          <div class="c-section__header">
+            <div class="c-section__titles">
+              <h2 id="review-deadlines" class="c-section__title">Deadlines</h2>
+              <p class="c-section__description">
+                Counted from the day after purchase, as most stores do.
+              </p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <ReviewField
+              v-if="fieldFor('returnPeriod')"
+              v-model="values.returnPeriod"
+              :field="fieldFor('returnPeriod')!"
+              :error="errors.returnPeriod"
+              unit="days"
+              @focus="activeKey = $event"
+            />
+            <ReviewField
+              v-if="fieldFor('warrantyPeriod')"
+              v-model="values.warrantyPeriod"
+              :field="fieldFor('warrantyPeriod')!"
+              :error="errors.warrantyPeriod"
+              unit="months"
+              @focus="activeKey = $event"
+            />
+          </div>
+        </section>
+
+        <section class="track-card" aria-labelledby="track-title">
+          <h2 id="track-title" class="t-heading-md">KeepProof will track</h2>
+          <div class="track-card__dates" aria-live="polite">
+            <div>
+              <p class="t-body-sm t-secondary">Return by</p>
+              <p class="t-numeric-lg">
+                {{ preview.returnBy ? formatShortWeekday(preview.returnBy) : '—' }}
+              </p>
+              <p class="t-body-sm t-secondary">{{ preview.returnRule }}</p>
+            </div>
+            <div>
+              <p class="t-body-sm t-secondary">Warranty until</p>
+              <p class="t-numeric-lg">
+                {{
+                  preview.warrantyUntil
+                    ? formatDate(preview.warrantyUntil, {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      })
+                    : '—'
+                }}
+              </p>
+              <p class="t-body-sm t-secondary">{{ preview.warrantyRule }}</p>
+            </div>
+          </div>
+          <p v-if="requestError" class="c-field__helper c-field__helper--error" role="alert">
+            <AppIcon name="circle-alert" :size="16" /> {{ requestError }}
+          </p>
+          <div class="track-card__footer">
+            <p class="t-body-sm t-secondary">You can change any of this later.</p>
+            <button
+              class="c-button c-button--primary"
+              type="submit"
+              :disabled="busy"
+              :aria-busy="busy"
+            >
+              <AppIcon v-if="busy" name="loader-circle" />
+              {{ busy ? 'Saving…' : 'Save purchase' }}
+            </button>
+          </div>
+        </section>
       </form>
     </div>
   </div>
-
-  <EmptyState
-    v-else
-    icon="file"
-    title="Extraction not found"
-    description="This review may already be complete or belong to another household."
-  >
-    <RouterLink class="button button--secondary" to="/app/purchases">Back to purchases</RouterLink>
-  </EmptyState>
 </template>

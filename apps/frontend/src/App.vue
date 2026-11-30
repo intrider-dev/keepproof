@@ -22,9 +22,9 @@ onBeforeUnmount(() => {
 
 <template>
   <a class="skip-link" href="#main-content">Skip to content</a>
-  <div v-if="!online" class="offline-banner" role="status">
-    You are offline. Your local demo remains available; connected actions will wait.
-  </div>
+  <p v-if="!online" class="c-banner c-banner--attention offline-banner" role="status">
+    You’re offline. What’s on screen stays readable; saving waits until you’re back.
+  </p>
   <RouterView />
   <ToastRegion />
 </template>

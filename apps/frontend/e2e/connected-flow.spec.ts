@@ -43,13 +43,19 @@ const addCalendarDays = (date: string, days: number): string => {
   return value.toISOString().slice(0, 10)
 }
 
-const displayDate = (date: string): string =>
-  new Intl.DateTimeFormat('en-US', {
+// Matches the purchase page: "Friday, 7 August".
+const displayDate = (date: string): string => {
+  const value = new Date(`${date}T12:00:00Z`)
+  const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' }).format(
+    value,
+  )
+  const dayMonth = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'UTC',
-    month: 'short',
     day: 'numeric',
-    year: 'numeric',
-  }).format(new Date(`${date}T12:00:00Z`))
+    month: 'long',
+  }).format(value)
+  return `${weekday}, ${dayMonth}`
+}
 
 const verificationUrlFromMailpit = async (page: Page, email: string): Promise<string> => {
   const deadline = Date.now() + 30_000
@@ -73,17 +79,15 @@ const verificationUrlFromMailpit = async (page: Page, email: string): Promise<st
 const registerAndVerify = async (page: Page, name: string, email: string): Promise<string> => {
   await page.goto('/register')
   await page.getByLabel('Your name').fill(name)
-  await page.getByLabel('Email address').fill(email)
+  await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByLabel('Confirm password').fill(password)
   await page.getByRole('button', { name: 'Create account' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Confirm your email' })).toBeVisible()
   const verificationUrl = await verificationUrlFromMailpit(page, email)
   await page.goto(verificationUrl)
-  await expect(
-    page.getByRole('heading', { name: new RegExp(`Good morning, ${name}`) }),
-  ).toBeVisible()
+  // A new household starts empty, so the overview opens on its empty state.
+  await expect(page.getByRole('heading', { name: 'Nothing to track yet' })).toBeVisible()
 
   const response = await page.request.get('/api/v1/households?per_page=10', {
     headers: statefulHeaders(page),
@@ -129,22 +133,19 @@ test.describe('connected receipt lifecycle', () => {
       const returnDeadline = addCalendarDays(purchaseDate, 30)
 
       await ownerPage.getByRole('link', { name: 'Add purchase' }).first().click()
-      await expect(ownerPage.getByRole('heading', { name: 'Add proof of purchase' })).toBeVisible()
-      await ownerPage.getByRole('button', { name: 'Use synthetic receipt' }).click()
-      await ownerPage.getByRole('button', { name: 'Continue with local processing' }).click()
-      await ownerPage.getByRole('button', { name: 'Process receipt' }).click()
+      await expect(ownerPage.getByRole('heading', { name: 'Add a purchase' })).toBeVisible()
+      await ownerPage.getByRole('button', { name: 'Try the sample receipt' }).click()
 
+      await expect(ownerPage.getByRole('heading', { name: 'Check what we read' })).toBeVisible({
+        timeout: 75_000,
+      })
+      await ownerPage.getByLabel('Purchase date', { exact: true }).fill(purchaseDate)
+      await ownerPage.getByRole('button', { name: 'Save purchase' }).click()
+
+      await expect(ownerPage.getByText(/^Northstar Home, bought /)).toBeVisible()
       await expect(
-        ownerPage.getByRole('heading', { name: 'Check what KeepProof found' }),
-      ).toBeVisible({ timeout: 75_000 })
-      await ownerPage
-        .getByRole('textbox', { name: 'Purchase date', exact: true })
-        .fill(purchaseDate)
-      await ownerPage.getByRole('checkbox', { name: /I checked these values/ }).check()
-      await ownerPage.getByRole('button', { name: 'Confirm purchase details' }).click()
-
-      await expect(ownerPage.getByRole('heading', { name: 'Northstar Home' })).toBeVisible()
-      await expect(ownerPage.getByText(displayDate(returnDeadline))).toBeVisible()
+        ownerPage.getByRole('heading', { name: displayDate(returnDeadline) }),
+      ).toBeVisible()
       const purchaseId = new URL(ownerPage.url()).pathname.split('/').at(-1)
       expect(purchaseId).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/i)
 
@@ -162,7 +163,8 @@ test.describe('connected receipt lifecycle', () => {
       )
 
       const claimDownloadPromise = ownerPage.waitForEvent('download')
-      await ownerPage.getByRole('button', { name: 'Prepare claim package' }).click()
+      await ownerPage.getByRole('button', { name: 'More actions' }).click()
+      await ownerPage.getByRole('menuitem', { name: 'Download claim package' }).click()
       const claimDownload = await claimDownloadPromise
       expect(claimDownload.suggestedFilename()).toMatch(/\.zip$/)
       const claimPath = await claimDownload.path()
@@ -175,7 +177,8 @@ test.describe('connected receipt lifecycle', () => {
           response.url().endsWith('/download') && response.request().method() === 'POST',
       )
       const receiptDownloadPromise = ownerPage.waitForEvent('download')
-      await ownerPage.getByRole('button', { name: 'Download receipt' }).click()
+      await ownerPage.getByRole('button', { name: 'Receipt actions' }).click()
+      await ownerPage.getByRole('menuitem', { name: 'Download original' }).click()
       const receiptLinkResponse = await receiptLinkResponsePromise
       expect(receiptLinkResponse.status()).toBe(200)
       const receiptLink = (await receiptLinkResponse.json()) as {
@@ -193,7 +196,15 @@ test.describe('connected receipt lifecycle', () => {
       )
 
       await ownerPage.goto('/app/dashboard')
-      await expect(ownerPage.getByText(/reminder scheduled/i).first()).toBeVisible()
+      await expect(ownerPage.getByRole('heading', { name: /^Return the / })).toBeVisible()
+      const dashboard = await ownerPage.request.get(`/api/v1/households/${householdId}/dashboard`, {
+        headers: statefulHeaders(ownerPage),
+      })
+      expect(dashboard.ok()).toBe(true)
+      const dashboardBody = (await dashboard.json()) as {
+        data: { scheduled_reminders: unknown[] }
+      }
+      expect(dashboardBody.data.scheduled_reminders.length).toBeGreaterThan(0)
 
       memberContext = await browser.newContext({ baseURL })
       const memberPage = await memberContext.newPage()
@@ -226,9 +237,10 @@ test.describe('connected receipt lifecycle', () => {
 
     try {
       await registerAndVerify(page, 'Taylor', email)
-      await page.getByRole('button', { name: /Sign out/ }).click()
+      await page.getByRole('button', { name: /household/ }).click()
+      await page.getByRole('menuitem', { name: 'Sign out' }).click()
       await expect(
-        page.getByRole('heading', { name: 'Never miss a return window or warranty deadline.' }),
+        page.getByRole('heading', { name: 'Know the last day you can return it' }),
       ).toBeVisible()
 
       await page.request.get('/sanctum/csrf-cookie', {
@@ -267,19 +279,20 @@ test.describe('connected receipt lifecycle', () => {
       expect(meBody.data.email).toBe(email)
 
       await page.goto('/app/dashboard')
-      await expect(page.getByRole('heading', { name: /Good morning, Taylor/ })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Nothing to track yet' })).toBeVisible()
 
       const authenticatedSession = await cookieValue(context, 'laravel-session')
       const logoutResponsePromise = page.waitForResponse(
         (response) =>
           response.url().endsWith('/api/v1/auth/logout') && response.request().method() === 'POST',
       )
-      await page.getByRole('button', { name: /Sign out/ }).click()
+      await page.getByRole('button', { name: /household/ }).click()
+      await page.getByRole('menuitem', { name: 'Sign out' }).click()
       const logout = await logoutResponsePromise
 
       expect(logout.status()).toBe(204)
       await expect(
-        page.getByRole('heading', { name: 'Never miss a return window or warranty deadline.' }),
+        page.getByRole('heading', { name: 'Know the last day you can return it' }),
       ).toBeVisible()
       const anonymousSession = await cookieValue(context, 'laravel-session')
       expect(anonymousSession).not.toBe(authenticatedSession)

@@ -1,237 +1,303 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import AppIcon from '../components/AppIcon.vue'
-import PageHeader from '../components/PageHeader.vue'
-import StatusPill from '../components/StatusPill.vue'
-import { deadlineDistance, formatDate, formatMoney } from '../lib/format'
+import DeadlineScale from '../components/DeadlineScale.vue'
+import DeadlineTicket from '../components/DeadlineTicket.vue'
+import EmptyState from '../components/EmptyState.vue'
+import FileDrop from '../components/FileDrop.vue'
+import KpBadge from '../components/KpBadge.vue'
+import LedgerRow from '../components/LedgerRow.vue'
+import { todayIso } from '../lib/dates'
+import { closedEntries, deadlineEntries, openEntries } from '../lib/deadlines'
+import { countWord, formatDate, formatLongDate, pluralize } from '../lib/format'
+import {
+  downloadCalendarEvent,
+  downloadClaimPackage,
+  openOriginalReceipt,
+  readableError,
+} from '../lib/purchase-actions'
+import { useReceiptUpload } from '../lib/receipt-upload'
 import { appStore } from '../stores/app'
-import type { Deadline } from '../types'
 
-const allDeadlines = computed(() =>
-  appStore.state.purchases
-    .flatMap((purchase) => [purchase.returnDeadline, purchase.warrantyDeadline])
-    .filter((deadline): deadline is Deadline => Boolean(deadline))
-    .filter((deadline) => deadline.daysLeft >= 0)
-    .sort((left, right) => left.daysLeft - right.daysLeft),
+const loading = ref(false)
+const loadError = ref(false)
+const ledgerView = ref<'upcoming' | 'closed'>('upcoming')
+const receiptUpload = useReceiptUpload()
+
+const today = computed(() => todayIso(appStore.state.user.timezone))
+const entries = computed(() => deadlineEntries(appStore.state.purchases))
+const upcoming = computed(() => openEntries(entries.value))
+const closed = computed(() => closedEntries(entries.value))
+const nearest = computed(() => upcoming.value[0])
+const ledger = computed(() => (ledgerView.value === 'upcoming' ? upcoming.value : closed.value))
+const hasPurchases = computed(() => appStore.state.purchases.length > 0)
+
+const headline = computed(() => {
+  const soon = upcoming.value.filter((entry) => entry.deadline.daysLeft <= 7)
+  const returns = soon.filter((entry) => entry.kind === 'return').length
+  const warranties = soon.length - returns
+  if (returns)
+    return `${countWord(returns)} ${returns === 1 ? 'return closes' : 'returns close'} this week`
+  if (warranties)
+    return `${countWord(warranties)} ${warranties === 1 ? 'warranty ends' : 'warranties end'} this week`
+  return upcoming.value.length ? 'Nothing closes this week' : 'Nothing open right now'
+})
+
+const mobileSummary = computed(
+  () => `${headline.value.replace('this week', 'in the next 7 days')}.`,
 )
-const upcomingReturns = computed(() =>
-  allDeadlines.value.filter((deadline) => deadline.type === 'return' && deadline.daysLeft <= 30),
+
+const storedReceipts = computed(
+  () => appStore.state.purchases.filter((purchase) => purchase.document?.retainOriginal).length,
 )
-const activeWarranties = computed(() =>
-  allDeadlines.value.filter((deadline) => deadline.type === 'warranty'),
+
+const reviewDocument = computed(() => appStore.reviewDocuments.value[0])
+const reviewFields = computed(() =>
+  (reviewDocument.value?.fields ?? []).filter((field) => field.key !== 'currency'),
 )
-const nextDeadline = computed(() => allDeadlines.value[0])
-const nextPurchase = computed(() =>
-  appStore.state.purchases.find((purchase) =>
-    [purchase.returnDeadline?.id, purchase.warrantyDeadline?.id].includes(nextDeadline.value?.id),
+const fieldsToCheck = computed(() =>
+  reviewFields.value.filter(
+    (field) => field.found === false || field.confidence < 0.9 || field.errors.length > 0,
   ),
 )
-const reviewDocument = computed(() => appStore.reviewDocuments.value[0])
-const reviewPurchase = computed(() =>
-  appStore.state.purchases.find((purchase) => purchase.id === reviewDocument.value?.purchaseId),
-)
-const nextReminder = computed(() => appStore.state.scheduledReminders[0])
-const latestUnread = computed(() => appStore.unreadNotifications.value[0])
-const storedDocuments = computed(
-  () => appStore.state.purchases.filter((purchase) => purchase.documentId).length,
-)
-const todayLabel = computed(() =>
-  new Intl.DateTimeFormat('en-US', {
-    timeZone: appStore.state.user.timezone,
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  }).format(new Date()),
-)
-const reminderDate = (value: string): string =>
-  new Intl.DateTimeFormat('en-US', {
-    timeZone: appStore.state.user.timezone,
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(value))
+const reviewTitle = computed(() => {
+  const merchant = reviewDocument.value?.fields.find((field) => field.key === 'merchant')?.value
+  return merchant ? `${merchant} receipt` : (reviewDocument.value?.filename ?? 'Receipt')
+})
+const reviewSummary = computed(() => {
+  const read =
+    reviewFields.value.length - fieldsToCheck.value.filter((field) => field.found === false).length
+  const toCheck = fieldsToCheck.value
+  if (!toCheck.length) return `${pluralize(read, 'field')} read. Everything looks clear.`
+  const names = toCheck.map((field) => field.label.toLowerCase())
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  return `${pluralize(read, 'field')} read. Check the ${toCheck.length === 1 ? 'one' : toCheck.length} in yellow: ${list}.`
+})
+
+const load = async (force = false): Promise<void> => {
+  loadError.value = false
+  loading.value = true
+  try {
+    await appStore.refreshWorkspace(force ? 0 : undefined)
+  } catch {
+    loadError.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  void load()
+})
+
+const runTicketAction = async (action: 'calendar' | 'claim' | 'original'): Promise<void> => {
+  const entry = nearest.value
+  if (!entry) return
+  try {
+    if (action === 'calendar') await downloadCalendarEvent(entry.purchase, entry.deadline)
+    else if (action === 'claim') await downloadClaimPackage(entry.purchase)
+    else await openOriginalReceipt(entry.purchase.document?.id)
+  } catch (error) {
+    appStore.showToast(readableError(error, 'The download could not be prepared.'), 'danger')
+  }
+}
 </script>
 
 <template>
-  <div class="page-stack">
-    <PageHeader
-      :eyebrow="todayLabel"
-      :title="`Good morning, ${appStore.state.user.name.split(' ')[0]}.`"
-      description="Here is what needs attention across your household."
-    />
-
-    <section v-if="nextDeadline && nextPurchase" class="deadline-spotlight">
-      <div class="deadline-spotlight__date">
-        <small>{{ formatDate(nextDeadline.dueOn, { month: 'short' }).toUpperCase() }}</small>
-        <strong>{{ formatDate(nextDeadline.dueOn, { day: 'numeric' }) }}</strong>
-      </div>
-      <div class="deadline-spotlight__copy">
-        <p class="eyebrow">Next action · {{ deadlineDistance(nextDeadline.daysLeft) }}</p>
-        <h2>
-          {{ nextDeadline.type === 'return' ? 'Return window' : 'Warranty expires' }} for
-          {{ nextPurchase.items[0]?.name }}
-        </h2>
-        <p>
-          {{ nextPurchase.merchant }} ·
-          {{ formatMoney(nextPurchase.totalMinor, nextPurchase.currency) }}
-        </p>
-      </div>
-      <div class="deadline-spotlight__actions">
-        <RouterLink class="button button--paper" :to="`/app/purchases/${nextPurchase.id}`">
-          View purchase
-        </RouterLink>
-        <RouterLink class="button button--ink" to="/app/deadlines">
-          Open timeline <AppIcon name="arrow" :size="17" />
-        </RouterLink>
-      </div>
-    </section>
-
-    <section class="metric-grid" aria-label="Household summary">
-      <article>
-        <span class="metric-icon metric-icon--amber"><AppIcon name="clock" /></span>
-        <div>
-          <strong>{{ upcomingReturns.length }}</strong
-          ><span>Returns in the next 30 days</span>
-        </div>
-        <small v-if="upcomingReturns[0]">{{ deadlineDistance(upcomingReturns[0].daysLeft) }}</small>
-        <small v-else>No return action due</small>
-      </article>
-      <article>
-        <span class="metric-icon"><AppIcon name="shield" /></span>
-        <div>
-          <strong>{{ activeWarranties.length }}</strong
-          ><span>Active warranties</span>
-        </div>
-        <small
-          >{{ storedDocuments }} private
-          {{ storedDocuments === 1 ? 'document' : 'documents' }}</small
-        >
-      </article>
-      <article>
-        <span class="metric-icon metric-icon--blue"><AppIcon name="spark" /></span>
-        <div>
-          <strong>{{ appStore.reviewDocuments.value.length }}</strong
-          ><span>Needs your review</span>
-        </div>
-        <RouterLink v-if="reviewDocument" :to="`/app/review/${reviewDocument.id}`">
-          Review now <AppIcon name="arrow" :size="15" />
-        </RouterLink>
-        <small v-else>Everything is reviewed</small>
-      </article>
-    </section>
-
-    <div class="dashboard-grid">
-      <section class="panel">
-        <div class="panel__heading">
-          <div>
-            <p class="eyebrow">Coming up</p>
-            <h2>Deadline timeline</h2>
-          </div>
-          <RouterLink class="inline-link" to="/app/deadlines"
-            >View all <AppIcon name="arrow" :size="15"
-          /></RouterLink>
-        </div>
-        <ol v-if="allDeadlines.length" class="compact-deadlines">
-          <li v-for="deadline in allDeadlines.slice(0, 4)" :key="deadline.id">
-            <span class="date-tile date-tile--small">
-              <b>{{ formatDate(deadline.dueOn, { day: 'numeric' }) }}</b>
-              <small>{{ formatDate(deadline.dueOn, { month: 'short' }).toUpperCase() }}</small>
-            </span>
-            <div>
-              <strong>{{
-                deadline.type === 'return' ? 'Return window' : 'Warranty expires'
-              }}</strong>
-              <span>{{ deadline.rule }}</span>
-            </div>
-            <StatusPill :tone="deadline.urgency === 'soon' ? 'amber' : 'neutral'">
-              {{ deadlineDistance(deadline.daysLeft) }}
-            </StatusPill>
-          </li>
-        </ol>
-        <p v-else class="panel-note">No active deadlines. Add a purchase to calculate one.</p>
-      </section>
-
-      <aside class="panel activity-panel">
-        <div class="panel__heading">
-          <div>
-            <p class="eyebrow">Private by default</p>
-            <h2>Processing status</h2>
-          </div>
-        </div>
-        <div class="privacy-status">
-          <span><AppIcon name="shield" :size="24" /></span>
-          <div>
-            <strong>Local processing active</strong>
-            <p>No receipt text has been sent to an external AI provider.</p>
-          </div>
-        </div>
-        <ul class="activity-list">
-          <li v-if="reviewDocument">
-            <span class="activity-dot"></span>
-            <p>
-              <strong>Receipt ready for review</strong>
-              <small
-                >{{ reviewPurchase?.merchant ?? reviewDocument.filename }} · Human check
-                required</small
-              >
-            </p>
-          </li>
-          <li v-if="latestUnread">
-            <span class="activity-dot"></span>
-            <p>
-              <strong>In-app reminder delivered</strong>
-              <small>{{ latestUnread.merchant }} · Due {{ latestUnread.dueOn }}</small>
-            </p>
-          </li>
-          <li v-if="nextReminder">
-            <span class="activity-dot activity-dot--muted"></span>
-            <p>
-              <strong
-                >{{ nextReminder.channel === 'email' ? 'Email' : 'In-app' }} reminder
-                scheduled</strong
-              >
-              <small>{{ nextReminder.merchant }} · {{ reminderDate(nextReminder.remindAt) }}</small>
-            </p>
-          </li>
-          <li v-if="!reviewDocument && !latestUnread && !nextReminder">
-            <span class="activity-dot activity-dot--muted"></span>
-            <p>
-              <strong>Nothing waiting</strong><small>Processing and reminders are clear.</small>
-            </p>
-          </li>
-        </ul>
-      </aside>
+  <div class="overview">
+    <div v-if="loadError && !hasPurchases" class="overview__state">
+      <EmptyState
+        kind="error"
+        heading-level="h1"
+        title="Couldn’t load your deadlines"
+        description="Check your connection. Nothing is lost: your purchases and reminders are saved, and we’ll retry when you’re back online."
+        @retry="load(true)"
+      />
     </div>
 
-    <section class="panel">
-      <div class="panel__heading">
-        <div>
-          <p class="eyebrow">Recently added</p>
-          <h2>Household purchases</h2>
-        </div>
-        <RouterLink class="inline-link" to="/app/purchases"
-          >Browse purchases <AppIcon name="arrow" :size="15"
-        /></RouterLink>
+    <div v-else-if="loading && !hasPurchases" class="overview__loading" aria-busy="true">
+      <span class="sr-only" role="status">Loading your deadlines</span>
+      <span class="c-skeleton c-skeleton--block overview__skeleton-title"></span>
+      <span class="c-skeleton overview__skeleton-ticket"></span>
+      <span class="c-skeleton c-skeleton--line"></span>
+      <span class="c-skeleton c-skeleton--line"></span>
+      <span class="c-skeleton c-skeleton--line"></span>
+    </div>
+
+    <div v-else-if="!hasPurchases" class="overview__empty l-workspace l-workspace--halves">
+      <EmptyState
+        heading-level="h1"
+        title="Nothing to track yet"
+        description="Drop your first receipt. KeepProof works out the last day you can return the item and how long the warranty lasts, then reminds you before each date."
+      />
+      <FileDrop
+        :busy="receiptUpload.busy.value"
+        busy-label="Reading the receipt… usually under a minute"
+        :file-name="receiptUpload.fileName.value"
+        :error="receiptUpload.error.value"
+        @select="receiptUpload.upload"
+        @reject="receiptUpload.reject"
+      />
+    </div>
+
+    <template v-else>
+      <header class="overview__headline">
+        <h1 class="overview__title">
+          <span class="overview__title-wide">{{ headline }}</span>
+          <span class="overview__title-compact">This week</span>
+        </h1>
+        <p class="overview__title-summary">{{ mobileSummary }}</p>
+        <ul class="overview__summary">
+          <li class="t-body-md-strong">{{ formatLongDate(today) }}</li>
+          <li class="t-body-md t-secondary">{{ pluralize(upcoming.length, 'active deadline') }}</li>
+          <li class="t-body-md t-secondary">
+            {{ pluralize(storedReceipts, 'receipt') }} stored privately
+          </li>
+        </ul>
+      </header>
+
+      <p v-if="loadError" class="c-banner c-banner--critical overview__stale" role="alert">
+        Couldn’t refresh just now. You’re seeing what was loaded earlier.
+        <button class="c-button c-button--link" type="button" @click="load(true)">Try again</button>
+      </p>
+
+      <DeadlineTicket
+        v-if="nearest"
+        :entry="nearest"
+        @calendar="runTicketAction('calendar')"
+        @claim="runTicketAction('claim')"
+        @original="runTicketAction('original')"
+      />
+
+      <DeadlineScale class="overview__scale" :entries="upcoming" :today="today" />
+
+      <div class="l-workspace overview__lower">
+        <section class="overview__ledger" aria-labelledby="ledger-title">
+          <div class="overview__ledger-header">
+            <h2 id="ledger-title" class="t-heading-lg">All deadlines</h2>
+            <div class="c-tabs" role="tablist" aria-label="Deadline status">
+              <button
+                id="ledger-tab-upcoming"
+                class="c-tab"
+                type="button"
+                role="tab"
+                :aria-selected="ledgerView === 'upcoming'"
+                aria-controls="ledger-panel"
+                :tabindex="ledgerView === 'upcoming' ? 0 : -1"
+                @click="ledgerView = 'upcoming'"
+                @keydown.right.prevent="ledgerView = 'closed'"
+                @keydown.left.prevent="ledgerView = 'closed'"
+              >
+                Upcoming <span class="c-tab__count">{{ upcoming.length }}</span>
+              </button>
+              <button
+                id="ledger-tab-closed"
+                class="c-tab"
+                type="button"
+                role="tab"
+                :aria-selected="ledgerView === 'closed'"
+                aria-controls="ledger-panel"
+                :tabindex="ledgerView === 'closed' ? 0 : -1"
+                @click="ledgerView = 'closed'"
+                @keydown.right.prevent="ledgerView = 'upcoming'"
+                @keydown.left.prevent="ledgerView = 'upcoming'"
+              >
+                Closed <span class="c-tab__count">{{ closed.length }}</span>
+              </button>
+            </div>
+          </div>
+          <div id="ledger-panel" role="tabpanel" :aria-labelledby="`ledger-tab-${ledgerView}`">
+            <ol v-if="ledger.length" class="c-ledger">
+              <LedgerRow
+                v-for="entry in ledger.slice(0, 5)"
+                :key="entry.deadline.id"
+                :entry="entry"
+                :today="today"
+              />
+            </ol>
+            <p v-else class="overview__ledger-empty t-body-md t-secondary">
+              {{ ledgerView === 'upcoming' ? 'No open deadlines.' : 'Nothing has closed yet.' }}
+            </p>
+            <RouterLink
+              v-if="ledger.length"
+              class="c-button c-button--ghost overview__show-all"
+              to="/app/deadlines"
+            >
+              Show all
+              {{
+                pluralize(ledger.length, ledgerView === 'upcoming' ? 'deadline' : 'closed deadline')
+              }}
+            </RouterLink>
+          </div>
+        </section>
+
+        <aside class="overview__side">
+          <section v-if="reviewDocument" class="overview__card" aria-labelledby="review-title">
+            <div class="overview__card-header">
+              <h2 id="review-title" class="t-heading-md">Needs your review</h2>
+              <KpBadge tone="attention">
+                {{ pluralize(appStore.reviewDocuments.value.length, 'receipt') }}
+              </KpBadge>
+            </div>
+            <div class="overview__review-file">
+              <span class="overview__review-thumb" aria-hidden="true"></span>
+              <span class="overview__review-text">
+                <span class="t-body-md-strong">{{ reviewTitle }}</span>
+                <span v-if="reviewDocument.createdAt" class="t-body-sm t-secondary">
+                  Uploaded
+                  {{
+                    formatDate(reviewDocument.createdAt.slice(0, 10), {
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'long',
+                    })
+                  }}
+                </span>
+              </span>
+            </div>
+            <ol class="overview__field-bars" aria-hidden="true">
+              <li
+                v-for="field in reviewFields"
+                :key="field.key"
+                :class="{ 'is-check': fieldsToCheck.includes(field) }"
+              ></li>
+            </ol>
+            <p class="t-body-sm t-secondary">{{ reviewSummary }}</p>
+            <RouterLink
+              class="c-button c-button--secondary c-button--block"
+              :to="`/app/review/${reviewDocument.id}`"
+            >
+              Review receipt
+            </RouterLink>
+          </section>
+
+          <section class="overview__card" aria-labelledby="privacy-title">
+            <h2 id="privacy-title" class="t-heading-md">Private by default</h2>
+            <dl class="overview__privacy">
+              <div>
+                <dt>Text recognition</dt>
+                <dd><KpBadge tone="positive" class="c-badge--quiet">On our servers</KpBadge></dd>
+              </div>
+              <div>
+                <dt>External AI</dt>
+                <dd><KpBadge class="c-badge--quiet">Off by default</KpBadge></dd>
+              </div>
+              <div>
+                <dt>Original receipts</dt>
+                <dd>
+                  <KpBadge class="c-badge--quiet">{{ storedReceipts }} stored</KpBadge>
+                </dd>
+              </div>
+            </dl>
+            <RouterLink
+              class="c-button c-button--secondary overview__privacy-link"
+              to="/app/privacy"
+            >
+              Export or delete data
+            </RouterLink>
+          </section>
+        </aside>
       </div>
-      <div class="purchase-strip">
-        <RouterLink
-          v-for="purchase in appStore.state.purchases.slice(0, 3)"
-          :key="purchase.id"
-          class="purchase-mini"
-          :to="
-            purchase.status === 'needs_review'
-              ? `/app/review/${purchase.documentId}`
-              : `/app/purchases/${purchase.id}`
-          "
-        >
-          <span class="purchase-mini__icon"><AppIcon name="receipt" /></span>
-          <span
-            ><strong>{{ purchase.merchant }}</strong
-            ><small>{{ purchase.items[0]?.name }}</small></span
-          >
-          <strong>{{ formatMoney(purchase.totalMinor, purchase.currency) }}</strong>
-        </RouterLink>
-      </div>
-    </section>
+    </template>
   </div>
 </template>

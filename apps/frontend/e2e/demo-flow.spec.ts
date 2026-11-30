@@ -1,82 +1,126 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
-test('local demo goes from synthetic receipt to active deadline', async ({ page }) => {
+// Demo data lives in memory, so tests move through the app with links instead of page.goto().
+const navigate = async (page: Page, name: string): Promise<void> => {
+  const link = page.getByRole('link', { name, exact: true }).filter({ visible: true }).first()
+  if (await link.count()) {
+    await link.click()
+    return
+  }
+  await page
+    .getByRole('button', { name: /household/ })
+    .filter({ visible: true })
+    .first()
+    .click()
+  await page.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click()
+}
+
+const openDemo = async (page: Page): Promise<void> => {
+  await page.goto('/demo')
+  await page.getByRole('button', { name: 'Open the demo' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/this week|This week/)
+}
+
+test('local demo goes from a sample receipt to an active deadline', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('link', { name: 'Try the local demo' }).first().click()
+  await page.getByRole('link', { name: 'Try the demo' }).first().click()
+  await page.getByRole('button', { name: 'Open the demo' }).click()
 
-  await expect(page.getByRole('heading', { name: /Good morning, Alex/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Return the / })).toBeVisible()
   await page.getByRole('link', { name: 'Add purchase' }).first().click()
 
-  await expect(page.getByRole('heading', { name: 'Add proof of purchase' })).toBeVisible()
-  await page.getByRole('button', { name: 'Use synthetic receipt' }).click()
-  await page.getByRole('button', { name: /Continue with local processing/ }).click()
-  await page.getByRole('button', { name: 'Process receipt' }).click()
+  await expect(page.getByRole('heading', { name: 'Add a purchase' })).toBeVisible()
+  await page.getByRole('button', { name: 'Try the sample receipt' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Check what KeepProof found' })).toBeVisible()
-  await page.getByRole('checkbox', { name: /I checked these values/ }).check()
-  await page.getByRole('button', { name: 'Confirm purchase details' }).click()
+  await expect(page.getByRole('heading', { name: 'Check what we read' })).toBeVisible()
+  await expect(page.getByText('Check', { exact: true }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Save purchase' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Evergreen Market' })).toBeVisible()
-  await expect(page.getByText('Aug 17, 2026')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Travel coffee press' })).toBeVisible()
+  await expect(page.getByText(/^Evergreen Market, bought /)).toBeVisible()
 
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Add to calendar' }).click()
   expect((await download).suggestedFilename()).toContain('.ics')
 })
 
-test('dashboard has no automatically detectable accessibility violations', async ({ page }) => {
-  await page.goto('/demo')
-  await expect(page.getByRole('heading', { name: /Good morning, Alex/ })).toBeVisible()
-
-  const results = await new AxeBuilder({ page }).exclude('.synthetic-receipt').analyze()
-  expect(results.violations).toEqual([])
-})
-
-test('primary SPA navigation renders every destination and the brand returns to dashboard', async ({
+test('overview, purchases and deadlines have no detectable accessibility violations', async ({
   page,
 }) => {
+  await openDemo(page)
+  for (const destination of ['Overview', 'Purchases', 'Deadlines']) {
+    if (destination !== 'Overview') await navigate(page, destination)
+    await expect(page.locator('#main-content')).not.toBeEmpty()
+    const results = await new AxeBuilder({ page }).analyze()
+    expect(results.violations, destination).toEqual([])
+  }
+})
+
+test('primary SPA navigation renders every destination and the logo returns to the overview', async ({
+  page,
+}, testInfo) => {
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
+  await openDemo(page)
 
-  await page.goto('/demo')
-  await expect(page.getByRole('heading', { name: /Good morning, Alex/ })).toBeVisible()
-
-  const destinations = [
-    { link: 'Purchases', heading: 'Every purchase, easy to find' },
-    { link: 'Deadlines', heading: 'Your deadline timeline' },
-    { link: 'Reminders', heading: 'Your reminders, in one place' },
-  ]
+  const mobile = testInfo.project.name.includes('mobile')
+  const destinations = mobile
+    ? [
+        { link: 'Purchases', heading: 'Purchases' },
+        { link: 'Deadlines', heading: 'Deadlines' },
+        { link: 'Household', heading: 'Household' },
+      ]
+    : [
+        { link: 'Purchases', heading: 'Purchases' },
+        { link: 'Deadlines', heading: 'Deadlines' },
+        { link: 'Household', heading: 'Household' },
+        { link: 'Privacy', heading: 'Privacy' },
+      ]
 
   for (const destination of destinations) {
     await page
-      .getByRole('link', { name: new RegExp(`^${destination.link}`) })
+      .getByRole('link', { name: destination.link, exact: true })
       .filter({ visible: true })
+      .first()
       .click()
-    await expect(page.getByRole('heading', { name: destination.heading })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: destination.heading })).toBeVisible()
     await expect(page.locator('#main-content')).not.toBeEmpty()
   }
 
-  await page.getByRole('link', { name: 'KeepProof' }).filter({ visible: true }).click()
-
-  await expect(page.getByRole('heading', { name: /Good morning, Alex/ })).toBeVisible()
-  await expect(page.locator('#main-content')).not.toBeEmpty()
+  if (mobile) {
+    await page.getByRole('link', { name: 'This week' }).click()
+  } else {
+    await page.getByRole('link', { name: 'KeepProof overview' }).click()
+  }
+  await expect(page.getByRole('heading', { name: /^Return the / })).toBeVisible()
   expect(pageErrors).toEqual([])
 })
 
-test('privacy export and destructive confirmation are explicit', async ({ page }) => {
-  await page.goto('/demo')
-  await page.getByRole('link', { name: 'Privacy & data' }).click()
+test('privacy export works and deleting a shared household is blocked until it is handed over', async ({
+  page,
+}) => {
+  await openDemo(page)
+  await navigate(page, 'Privacy')
 
   const exportDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export my data' }).click()
+  await page.getByRole('button', { name: 'Download sample data (JSON)' }).click()
   expect((await exportDownload).suggestedFilename()).toBe('keepproof-demo-export.json')
 
-  await page.getByRole('link', { name: 'Review account deletion' }).click()
-  await page.getByLabel('Confirm your password').fill('KeepProof!2026')
-  await page.getByLabel(/Type DELETE MY ACCOUNT/).fill('DELETE MY ACCOUNT')
-  await page.getByRole('checkbox', { name: /I understand/ }).check()
-  await page.getByRole('button', { name: 'Permanently delete account' }).click()
+  await page.getByRole('link', { name: 'Delete account…' }).click()
+  await page.getByLabel('Type DELETE to confirm').fill('delete')
+  await expect(page.getByRole('button', { name: 'Delete account' })).toBeDisabled()
+  await expect(page.getByText(/Sam shares this household/)).toBeVisible()
 
-  await expect(page.getByText('Your local demo data was cleared.')).toBeVisible()
+  await navigate(page, 'Household')
+  await page.getByRole('button', { name: 'Actions for Sam Morgan' }).click()
+  await page.getByRole('menuitem', { name: 'Remove Sam' }).click()
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.getByText('Sam Morgan')).toHaveCount(0)
+
+  await navigate(page, 'Privacy')
+  await page.getByRole('link', { name: 'Delete account…' }).click()
+  await page.getByLabel('Type DELETE to confirm').fill('delete')
+  await page.getByRole('button', { name: 'Delete account' }).click()
+  await expect(page.getByText('Your account and its data were deleted.')).toBeVisible()
 })

@@ -25,7 +25,7 @@ const router = createRouter({
   history: createWebHistory(),
   scrollBehavior: () => ({ top: 0 }),
   routes: [
-    { path: '/', component: LandingPage, meta: { title: 'Private receipt tracking' } },
+    { path: '/', component: LandingPage, meta: { title: 'Know the last day you can return it' } },
     { path: '/login', component: LoginPage, meta: { title: 'Sign in' } },
     { path: '/register', component: RegisterPage, meta: { title: 'Create account' } },
     { path: '/forgot-password', component: ForgotPasswordPage, meta: { title: 'Reset password' } },
@@ -35,7 +35,7 @@ const router = createRouter({
       component: EmailVerificationPage,
       meta: { requiresAuth: true, title: 'Verify email' },
     },
-    { path: '/demo', component: DemoEntryPage, meta: { title: 'Starting local demo' } },
+    { path: '/demo', component: DemoEntryPage, meta: { title: 'Try the demo' } },
     {
       path: '/docs/api',
       component: () => import('./pages/ApiDocsPage.vue'),
@@ -50,7 +50,7 @@ const router = createRouter({
         {
           path: 'dashboard',
           component: DashboardPage,
-          meta: { requiresAuth: true, title: 'Dashboard' },
+          meta: { requiresAuth: true, title: 'Overview' },
         },
         {
           path: 'purchases',
@@ -70,32 +70,37 @@ const router = createRouter({
         {
           path: 'purchases/:id',
           component: PurchaseDetailPage,
-          meta: { requiresAuth: true, title: 'Purchase details' },
+          meta: { requiresAuth: true, title: 'Purchase' },
+        },
+        {
+          path: 'purchases/:id/edit',
+          component: ManualPurchasePage,
+          meta: { requiresAuth: true, title: 'Edit purchase' },
         },
         {
           path: 'review/:documentId',
           component: ExtractionReviewPage,
-          meta: { requiresAuth: true, title: 'Review extraction' },
+          meta: { requiresAuth: true, title: 'Check what we read' },
         },
         {
           path: 'deadlines',
           component: DeadlinesPage,
-          meta: { requiresAuth: true, title: 'Deadline timeline' },
+          meta: { requiresAuth: true, title: 'Deadlines' },
         },
         {
           path: 'notifications',
           component: NotificationSettingsPage,
-          meta: { requiresAuth: true, title: 'Notification settings' },
+          meta: { requiresAuth: true, title: 'Notifications' },
         },
         {
           path: 'household',
           component: HouseholdPage,
-          meta: { requiresAuth: true, title: 'Household members' },
+          meta: { requiresAuth: true, title: 'Household' },
         },
         {
           path: 'privacy',
           component: PrivacyPage,
-          meta: { requiresAuth: true, title: 'Privacy & data' },
+          meta: { requiresAuth: true, title: 'Privacy' },
         },
         {
           path: 'privacy/delete',

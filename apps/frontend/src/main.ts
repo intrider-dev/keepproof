@@ -1,5 +1,12 @@
 import { createApp } from 'vue'
-import './style.css'
+// Tokens first: every other stylesheet only reads the semantic roles defined there.
+import './styles/tokens.css'
+import './styles/fonts.css'
+import './styles/base.css'
+import './styles/components.css'
+import './styles/keepproof.css'
+import './styles/shell.css'
+import './styles/pages.css'
 import App from './App.vue'
 import router from './router'
 

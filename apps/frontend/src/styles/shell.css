@@ -1,0 +1,226 @@
+/* App shell: top navigation (desktop/tablet), nav bar + tab bar (iPhone), account menu, search. */
+
+.c-logo__ticket {
+  fill: var(--color-brand-signal);
+}
+
+.c-logo__perforation {
+  fill: var(--color-text-on-brand);
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.top-bar__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 6fr) minmax(0, 4fr);
+  column-gap: var(--space-gutter);
+  align-items: center;
+  height: 72px;
+  border-block-end: var(--border-width-default) solid var(--color-border-subtle);
+}
+
+.top-bar {
+  position: relative;
+  z-index: 20;
+}
+
+.top-bar__logo {
+  justify-self: start;
+}
+
+.top-bar__nav {
+  align-self: end;
+  padding-block-end: var(--space-3);
+}
+
+.top-bar__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.top-bar__add-compact {
+  display: none;
+}
+
+.account-menu {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* The household name gives way first when the actions column gets tight. */
+.account-menu__trigger {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.account-menu__household {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu__panel {
+  inset: calc(100% + var(--space-2)) 0 auto auto;
+}
+
+.account-menu__person {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  border-block-end: var(--border-width-default) solid var(--color-border-subtle);
+}
+
+.account-menu__identity {
+  display: grid;
+  min-width: 0;
+}
+
+.account-menu__identity > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-main {
+  padding-block-end: var(--space-20);
+}
+
+.app-main:focus-visible {
+  box-shadow: none;
+}
+
+.demo-note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding-block: var(--space-3) var(--space-0);
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+/* iPhone tab bar: 49 + home indicator (safe area). */
+.tab-bar {
+  display: none;
+}
+
+@media (width < 1024px) {
+  .top-bar__inner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .top-bar__nav-wide {
+    display: none;
+  }
+
+  .account-menu__household {
+    max-width: 120px;
+  }
+}
+
+@media (width < 860px) {
+  .account-menu__household {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .account-menu__trigger.c-button--has-icon {
+    width: var(--size-control-md);
+    padding: var(--space-0);
+  }
+}
+
+@media (width < 640px) {
+  .top-bar__inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: 56px;
+    border-block-end: 0;
+  }
+
+  .top-bar__logo,
+  .top-bar__nav,
+  .top-bar__add {
+    display: none;
+  }
+
+  .top-bar__add-compact {
+    display: inline-grid;
+  }
+
+  .top-bar__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .top-bar__actions .account-menu {
+    order: -1;
+    margin-inline-end: auto;
+  }
+
+  .account-menu__household {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    max-width: 180px;
+  }
+
+  .account-menu__trigger.c-button--has-icon {
+    width: auto;
+    padding-inline: var(--space-3);
+  }
+
+  .account-menu__panel {
+    inset: calc(100% + var(--space-2)) auto auto 0;
+    transform-origin: top left;
+  }
+
+  .app-main {
+    padding-block-end: calc(var(--space-20) + var(--space-12) + env(safe-area-inset-bottom));
+  }
+
+  .tab-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-block-end: env(safe-area-inset-bottom);
+    border-block-start: var(--border-width-default) solid var(--color-border-subtle);
+    background: var(--color-bg-surface);
+  }
+
+  .tab-bar__item {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: var(--space-0-5);
+    min-height: 49px;
+    padding-block: var(--space-1);
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    text-decoration: none;
+  }
+
+  .tab-bar__item[aria-current='page'] {
+    color: var(--color-text-primary);
+    font-weight: 500;
+  }
+
+  .tab-bar__item:focus-visible {
+    box-shadow: var(--focus-ring-inset);
+  }
+}
