@@ -291,7 +291,10 @@ const sections: Array<{ kind: Kind; title: string; description: string; limit: n
       <aside class="c-note-stack">
         <div class="c-note">
           <h2>Times</h2>
-          <p>Reminders arrive at 9:00 in your time zone, {{ timezoneName }}.</p>
+          <p>
+            Reminders arrive at 9:00 in your time zone, {{ timezoneName }}. Change it in your
+            <RouterLink class="text-link" to="/app/profile">profile</RouterLink>.
+          </p>
         </div>
         <div class="c-note">
           <h2>Delivery</h2>

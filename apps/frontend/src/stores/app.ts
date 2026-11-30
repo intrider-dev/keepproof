@@ -1026,6 +1026,29 @@ const deleteAccount = async (password: string): Promise<void> => {
   clearSession()
 }
 
+const updateProfile = async (profile: {
+  name: string
+  email: string
+  timezone: string
+}): Promise<void> => {
+  if (state.demoMode) {
+    state.user.name = profile.name
+    state.user.email = profile.email
+    state.user.timezone = profile.timezone
+    showToast('Profile saved for this demo session.')
+    return
+  }
+
+  const response = await apiRequest<SessionUserResponse>('/me', {
+    method: 'PATCH',
+    body: JSON.stringify(profile),
+  })
+  applyRemoteUser(response)
+  // Deadlines count days in the profile timezone, so a new timezone needs fresh numbers.
+  await hydrateRemoteWorkspace()
+  showToast('Profile saved.')
+}
+
 const renameHousehold = async (name: string): Promise<void> => {
   if (state.demoMode) {
     state.user.householdName = name
@@ -1119,6 +1142,7 @@ export const appStore = {
   updatePreferences,
   markNotificationRead,
   deleteAccount,
+  updateProfile,
   renameHousehold,
   deletePurchase,
   replacePurchase,

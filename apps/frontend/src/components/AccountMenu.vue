@@ -111,6 +111,9 @@ const signOut = async (): Promise<void> => {
         </span>
       </div>
       <div class="c-menu__group" role="group">
+        <RouterLink class="c-menu__item" role="menuitem" to="/app/profile" @click="close(false)">
+          <AppIcon name="user-round" :size="16" /> Profile
+        </RouterLink>
         <RouterLink class="c-menu__item" role="menuitem" to="/app/household" @click="close(false)">
           <AppIcon name="users" :size="16" /> Household: {{ householdLabel }}
         </RouterLink>

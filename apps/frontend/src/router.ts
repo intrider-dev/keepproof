@@ -19,6 +19,7 @@ import NotificationSettingsPage from './pages/NotificationSettingsPage.vue'
 import HouseholdPage from './pages/HouseholdPage.vue'
 import PrivacyPage from './pages/PrivacyPage.vue'
 import DeleteAccountPage from './pages/DeleteAccountPage.vue'
+import ProfilePage from './pages/ProfilePage.vue'
 import NotFoundPage from './pages/NotFoundPage.vue'
 
 const router = createRouter({
@@ -106,6 +107,11 @@ const router = createRouter({
           path: 'privacy/delete',
           component: DeleteAccountPage,
           meta: { requiresAuth: true, title: 'Delete account' },
+        },
+        {
+          path: 'profile',
+          component: ProfilePage,
+          meta: { requiresAuth: true, title: 'Profile' },
         },
       ],
     },
