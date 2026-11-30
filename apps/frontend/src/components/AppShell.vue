@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import AccountMenu from './AccountMenu.vue'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import KpLogo from './KpLogo.vue'
+import SearchDialog from './SearchDialog.vue'
 import { appStore } from '../stores/app'
 
 const route = useRoute()
+const searchOpen = ref(false)
 
 const navItems = [
   { to: '/app/dashboard', label: 'Overview', wide: false },
@@ -32,6 +34,16 @@ const isActive = (to: string): boolean =>
   to === '/app/purchases'
     ? route.path === to || /^\/app\/purchases\/(?!new)/.test(route.path)
     : route.path === to || route.path.startsWith(`${to}/`)
+
+const onKeydown = (event: KeyboardEvent): void => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    searchOpen.value = true
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -62,6 +74,15 @@ const isActive = (to: string): boolean =>
         </nav>
 
         <div class="top-bar__actions">
+          <button
+            class="c-icon-button c-icon-button--ghost"
+            type="button"
+            aria-label="Search purchases (Ctrl K)"
+            aria-haspopup="dialog"
+            @click="searchOpen = true"
+          >
+            <AppIcon name="search" />
+          </button>
           <AccountMenu />
           <RouterLink
             v-if="showAddPurchase"
@@ -105,5 +126,7 @@ const isActive = (to: string): boolean =>
         <span>{{ item.label }}</span>
       </RouterLink>
     </nav>
+
+    <SearchDialog v-model="searchOpen" />
   </div>
 </template>

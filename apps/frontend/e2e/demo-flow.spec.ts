@@ -97,6 +97,17 @@ test('primary SPA navigation renders every destination and the logo returns to t
   expect(pageErrors).toEqual([])
 })
 
+test('search finds a purchase from anywhere with Ctrl K', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.includes('mobile'), 'Keyboard shortcut is a desktop affordance.')
+  await openDemo(page)
+
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: 'Search purchases and stores' }).fill('lamp')
+  await expect(page.getByRole('option', { name: /Linen floor lamp, oak/ })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Linen floor lamp, oak' })).toBeVisible()
+})
+
 test('privacy export works and deleting a shared household is blocked until it is handed over', async ({
   page,
 }) => {

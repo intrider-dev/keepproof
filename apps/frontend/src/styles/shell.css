@@ -108,6 +108,129 @@
   line-height: 1.25rem;
 }
 
+/* Search (Ctrl K) */
+.search-dialog {
+  width: min(600px, calc(100vw - var(--space-8)));
+  margin-block-start: var(--space-20);
+  padding: var(--space-0);
+  border: var(--border-width-default) solid var(--color-border-subtle);
+  border-radius: var(--radius-overlay);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-modal);
+  color: var(--color-text-primary);
+}
+
+.search-dialog[open] {
+  animation: menu-in var(--duration-menu) ease-out;
+}
+
+.search-dialog::backdrop {
+  background: var(--color-overlay-scrim);
+}
+
+.search-dialog__field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-4);
+  border-block-end: var(--border-width-default) solid var(--color-border-subtle);
+}
+
+.search-dialog__input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+}
+
+.search-dialog__input:focus,
+.search-dialog__input:focus-visible {
+  box-shadow: none;
+}
+
+.search-dialog__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.search-dialog__kbd {
+  padding: var(--space-0-5) var(--space-1);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-2xs);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.search-dialog__results {
+  display: grid;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+
+.search-dialog__results:empty {
+  display: none;
+}
+
+.search-dialog__group {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+}
+
+.search-dialog__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-control-md);
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.search-dialog__option > svg {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+}
+
+.search-dialog__option[aria-selected='true'] {
+  background: var(--color-bg-hover);
+}
+
+.search-dialog__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-dialog__text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-dialog__empty {
+  padding: var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.search-dialog__hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border-block-start: var(--border-width-default) solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
 /* iPhone tab bar: 49 + home indicator (safe area). */
 .tab-bar {
   display: none;
