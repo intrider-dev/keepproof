@@ -203,6 +203,36 @@ final class ReceiptWorkflowTest extends TestCase
         $this->assertSame(1, DB::table('audit_logs')->where('action', 'receipt.confirmed')->count());
     }
 
+    public function test_review_can_be_saved_as_a_draft_and_confirmed_later(): void
+    {
+        [$owner, $household] = $this->householdWithOwner('Alex');
+        $document = $this->uploadImage($owner, $household, 'upload-proof-draft');
+        $this->process($document, new DeterministicFixtureExtractor);
+        $confirmation = '/api/v1/households/'.$household->id.'/documents/'.$document->id.'/confirmation';
+
+        $this->actingAs($owner)
+            ->withHeader('Idempotency-Key', 'draft-proof-0001')
+            ->putJson($confirmation, [...$this->confirmationPayload(), 'save_as_draft' => true])
+            ->assertOk()
+            ->assertJsonPath('data.state', 'needs_review')
+            ->assertJsonPath('data.purchase.state', 'draft')
+            ->assertJsonPath('data.purchase.merchant', 'Northstar Home');
+        $this->assertDatabaseHas('purchase_deadlines', ['active' => false]);
+        $this->assertDatabaseMissing('purchase_deadlines', ['active' => true]);
+        $this->assertDatabaseCount('reminders', 0);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'receipt.draft_saved']);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'receipt.confirmed']);
+
+        $this->actingAs($owner)
+            ->withHeader('Idempotency-Key', 'confirm-proof-draft')
+            ->putJson($confirmation, $this->confirmationPayload())
+            ->assertOk()
+            ->assertJsonPath('data.state', 'ready')
+            ->assertJsonPath('data.purchase.state', 'active');
+        $this->assertDatabaseMissing('purchase_deadlines', ['active' => false]);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'receipt.confirmed')->count());
+    }
+
     public function test_confirmation_rolls_back_every_authoritative_change_when_a_late_write_fails(): void
     {
         [$owner, $household] = $this->householdWithOwner('Alex');

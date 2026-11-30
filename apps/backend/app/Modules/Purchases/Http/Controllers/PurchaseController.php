@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Households\Models\Household;
 use App\Modules\Purchases\Actions\CreatePurchase;
 use App\Modules\Purchases\Actions\UpdatePurchase;
+use App\Modules\Purchases\Enums\PurchaseState;
 use App\Modules\Purchases\Http\Requests\ListPurchasesRequest;
 use App\Modules\Purchases\Http\Requests\StorePurchaseRequest;
 use App\Modules\Purchases\Http\Requests\UpdatePurchaseRequest;
@@ -18,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 final class PurchaseController extends Controller
 {
@@ -75,7 +77,12 @@ final class PurchaseController extends Controller
         CreatePurchase $createPurchase,
     ): JsonResponse {
         $this->authorize('create', [Purchase::class, $household]);
-        $purchase = $createPurchase->execute($this->authenticatedUser($request), $household, $request->purchaseData());
+        $purchase = $createPurchase->execute(
+            $this->authenticatedUser($request),
+            $household,
+            $request->purchaseData(),
+            $request->saveAsDraft(),
+        );
 
         return (new PurchaseResource($purchase))->response()->setStatusCode(201);
     }
@@ -94,7 +101,18 @@ final class PurchaseController extends Controller
         UpdatePurchase $updatePurchase,
     ): PurchaseResource {
         $this->authorize('update', $purchase);
-        $updated = $updatePurchase->execute($this->authenticatedUser($request), $purchase, $request->purchaseData());
+        if ($request->saveAsDraft() && $purchase->state === PurchaseState::Active) {
+            // Reminders are already scheduled for an active purchase; drafting it again would silently drop them.
+            throw ValidationException::withMessages([
+                'save_as_draft' => ['An active purchase cannot go back to being a draft.'],
+            ]);
+        }
+        $state = match (true) {
+            $request->saveAsDraft() => PurchaseState::Draft,
+            $purchase->state === PurchaseState::Draft => PurchaseState::Active,
+            default => null,
+        };
+        $updated = $updatePurchase->execute($this->authenticatedUser($request), $purchase, $request->purchaseData(), $state);
 
         return new PurchaseResource($updated);
     }

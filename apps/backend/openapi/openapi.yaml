@@ -469,7 +469,7 @@ paths:
             schema: { $ref: "#/components/schemas/PurchaseInput" }
       responses:
         "201":
-          description: Manually entered purchase with active calculated deadlines.
+          description: Manually entered purchase with active calculated deadlines, or a draft with inactive previews.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PurchaseResponse" }
@@ -572,7 +572,7 @@ paths:
     put:
       tags: [Receipts]
       operationId: confirmExtraction
-      summary: Confirm corrected values and atomically activate calculated deadlines.
+      summary: Confirm corrected values and atomically activate calculated deadlines, or save them as a draft.
       security: [{ cookieAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/HouseholdId"
@@ -585,7 +585,7 @@ paths:
             schema: { $ref: "#/components/schemas/PurchaseInput" }
       responses:
         "200":
-          description: Human-confirmed document and active purchase.
+          description: Human-confirmed document and active purchase. With save_as_draft the document stays in review and the purchase is a draft.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ReceiptDocumentResponse" }
@@ -1025,6 +1025,13 @@ components:
           minItems: 1
           maxItems: 100
           items: { $ref: "#/components/schemas/PurchaseItemInput" }
+        save_as_draft:
+          type: boolean
+          default: false
+          description: >-
+            Keep the purchase as a draft: deadlines are calculated as an inactive preview and no
+            reminders are scheduled. Saving again without this flag activates the purchase. An active
+            purchase cannot be turned back into a draft.
     PurchaseItem:
       allOf:
         - $ref: "#/components/schemas/PurchaseItemInput"

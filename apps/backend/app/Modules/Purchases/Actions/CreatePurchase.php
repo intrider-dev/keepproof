@@ -20,16 +20,16 @@ final readonly class CreatePurchase
         private AuditRecorder $audit,
     ) {}
 
-    public function execute(User $actor, Household $household, PurchaseData $data): Purchase
+    public function execute(User $actor, Household $household, PurchaseData $data, bool $draft = false): Purchase
     {
-        return DB::transaction(function () use ($actor, $household, $data): Purchase {
+        return DB::transaction(function () use ($actor, $household, $data, $draft): Purchase {
             $timezone = $data->timezone ?? $actor->timezone;
             $purchase = Purchase::query()->create([
                 'household_id' => $household->id,
                 'created_by_user_id' => $actor->id,
-                'state' => PurchaseState::Active,
+                'state' => $draft ? PurchaseState::Draft : PurchaseState::Active,
                 ...$this->attributes($data, $timezone),
-                'activated_at' => now(),
+                'activated_at' => $draft ? null : now(),
             ]);
 
             foreach ($data->items as $item) {
@@ -39,6 +39,7 @@ final readonly class CreatePurchase
             $this->calculateDeadlines->execute($purchase);
             $this->audit->record('purchase.created', $actor, $household, $purchase, [
                 'source' => 'manual',
+                'draft' => $draft,
             ]);
 
             return $purchase->load(['items', 'deadlines']);

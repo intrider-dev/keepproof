@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Purchases\Actions;
 
 use App\Modules\Notifications\Actions\SchedulePurchaseReminders;
+use App\Modules\Purchases\Enums\PurchaseState;
 use App\Modules\Purchases\Models\Purchase;
 use App\Modules\Purchases\Models\PurchaseDeadline;
 use DateTimeImmutable;
@@ -114,7 +115,8 @@ final readonly class CalculatePurchaseDeadlines
                     $result->trace,
                 ),
                 'reminder_intervals' => $kind === DeadlineKind::Return ? [7, 3, 1] : [30, 7],
-                'active' => true,
+                // Draft previews are calculated for display but never schedule reminders.
+                'active' => $purchase->state !== PurchaseState::Draft,
             ],
         );
     }
