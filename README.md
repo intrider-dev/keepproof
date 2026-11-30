@@ -137,14 +137,14 @@ Versions below are the tested, pinned release-candidate baseline, not a promise 
 | Laravel           |        13.20.0 | API, policies, sessions, queues, scheduler, notifications, and storage without extra framework layers |
 | PostgreSQL        |           18.4 | Transactional source of truth, constraints, indexes, and database sessions                            |
 | Redis             |          8.2.7 | Replaceable queue wake-ups, cache, and non-authoritative overlap locks                                |
-| Vue               |         3.5.40 | Accessible, component-based SPA with a small runtime                                                  |
-| TypeScript / Vite |  6.0.2 / 8.1.5 | Strict contract use and reproducible production build                                                 |
+| Vue               |         3.5.46 | Accessible, component-based SPA with a small runtime                                                  |
+| TypeScript / Vite |  6.0.2 / 8.4.0 | Strict contract use and reproducible production build                                                 |
 | Node.js           |    24.18.0 LTS | Supported frontend and Playwright toolchain                                                           |
 | SeaweedFS         |           4.39 | Lightweight local S3-compatible private storage; the application uses Flysystem's S3 boundary         |
 | Tesseract         |          5.5.0 | Optional local OCR without a paid account                                                             |
 | Nginx             |         1.30.4 | Same-origin routing, request limits, security headers, and production static assets                   |
 
-The baseline was checked against the official [PHP support table](https://www.php.net/supported-versions.php), [Laravel 13 support policy](https://laravel.com/docs/13.x/releases), [Node release schedule](https://nodejs.org/en/about/previous-releases), [PostgreSQL 18.4 documentation](https://www.postgresql.org/docs/current/), [Redis 8.2 release notes](https://redis.io/docs/latest/operate/oss_and_stack/stack-with-enterprise/release-notes/redisce/redisos-8.2-release-notes/), and upstream release pages for [Vue 3.5.40](https://github.com/vuejs/core/releases/tag/v3.5.40) and [SeaweedFS 4.39](https://github.com/seaweedfs/seaweedfs/releases/tag/4.39). Symfony 8.1 and Yii3 were also reviewed for future package examples, but neither is a runtime dependency of the MVP.
+The baseline was checked against the official [PHP support table](https://www.php.net/supported-versions.php), [Laravel 13 support policy](https://laravel.com/docs/13.x/releases), [Node release schedule](https://nodejs.org/en/about/previous-releases), [PostgreSQL 18.4 documentation](https://www.postgresql.org/docs/current/), [Redis 8.2 release notes](https://redis.io/docs/latest/operate/oss_and_stack/stack-with-enterprise/release-notes/redisce/redisos-8.2-release-notes/), and upstream release pages for [Vue 3.5.46](https://github.com/vuejs/core/releases/tag/v3.5.46) and [SeaweedFS 4.39](https://github.com/seaweedfs/seaweedfs/releases/tag/4.39). Symfony 8.1 and Yii3 were also reviewed for future package examples, but neither is a runtime dependency of the MVP.
 
 ## Run locally
 

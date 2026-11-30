@@ -45,9 +45,9 @@ The initial implementation is pinned to the following mutually compatible baseli
 | PostgreSQL |    18.4 | Primary transactional database                    |
 | Redis      |   8.2.7 | Queues, non-authoritative locks, and cache        |
 | Node.js    |   24.18 | Frontend toolchain runtime                        |
-| Vue        |  3.5.40 | SPA framework                                     |
+| Vue        |  3.5.46 | SPA framework                                     |
 | TypeScript |       6 | Strict frontend type system                       |
-| Vite       |   8.1.5 | Frontend development and production build         |
+| Vite       |   8.4.0 | Frontend development and production build         |
 | SeaweedFS  |    4.39 | Local private S3-compatible object storage        |
 
 Exact image digests and JavaScript lockfile resolutions are recorded in infrastructure and lock files. Versions are not advanced merely to obtain a larger version number.
