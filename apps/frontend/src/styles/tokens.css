@@ -1,0 +1,293 @@
+/*
+ * Perspective v2 design tokens for KeepProof.
+ *
+ * Values mirror the Figma variable collections: Primitives -> Brand (keepproof) -> Theme (light | dark).
+ * Components must only read semantic roles (--color-*, --space-*, --radius-*, --shadow-*, --size-*).
+ * Palette primitives stay in this file; stylelint rejects raw colours anywhere else.
+ *
+ * Theme selection: <html data-theme="light | dark | system">. "system" (and a missing attribute)
+ * follows prefers-color-scheme, so the first paint matches the OS before any script runs.
+ */
+
+:root {
+  /* Primitives: neutral */
+  --palette-neutral-0: #fbfbfb;
+  --palette-neutral-25: #f4f4f4;
+  --palette-neutral-50: #ececec;
+  --palette-neutral-100: #e1e1e1;
+  --palette-neutral-150: #d1d1d1;
+  --palette-neutral-200: #bababa;
+  --palette-neutral-300: #9c9c9c;
+  --palette-neutral-400: #7e7e7e;
+  --palette-neutral-500: #666;
+  --palette-neutral-600: #4e4e4e;
+  --palette-neutral-700: #383838;
+  --palette-neutral-750: #2e2e2e;
+  --palette-neutral-800: #262626;
+  --palette-neutral-850: #1e1e1e;
+  --palette-neutral-900: #171717;
+  --palette-neutral-950: #101010;
+  --palette-neutral-1000: #0a0a0a;
+
+  /* Primitives: signal colours */
+  --palette-yellow-100: #fff3b0;
+  --palette-yellow-400: #ffd000;
+  --palette-yellow-500: #ffdc3d;
+  --palette-yellow-700: #7a5f00;
+  --palette-red-400: #ff9c93;
+  --palette-red-500: #db2019;
+  --palette-red-600: #c21c15;
+
+  /* Primitives: alpha */
+  --palette-alpha-black-6: #0000000f;
+  --palette-alpha-black-10: #0000001a;
+  --palette-alpha-black-12: #0000001f;
+  --palette-alpha-black-40: #0006;
+  --palette-alpha-black-60: #0009;
+  --palette-alpha-white-8: #ffffff14;
+  --palette-alpha-white-10: #ffffff1a;
+
+  /* Brand: keepproof */
+  --font-family-text:
+    'Golos Text', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
+  --font-family-display: var(--font-family-text);
+  --font-weight-display: 500;
+  --radius-2xs: 2px;
+  --radius-xs: 4px;
+  --radius-chip: 2px;
+  --radius-control: 4px;
+  --radius-panel: 4px;
+  --radius-overlay: 8px;
+  --radius-round: 50%;
+  --size-control-sm: 36px;
+  --size-control-md: 44px;
+  --size-control-lg: 52px;
+  --size-avatar-sm: 24px;
+  --size-avatar-md: 32px;
+  --size-avatar-lg: 40px;
+  --size-hit-desktop: 40px;
+  --size-hit-touch: 44px;
+  --border-width-default: 1px;
+  --border-width-strong: 2px;
+
+  /* Spacing (4 px baseline) */
+  --space-0: 0;
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-control-x: var(--space-5);
+  --space-panel: var(--space-6);
+  --space-page: var(--space-12);
+  --space-gutter: var(--space-6);
+
+  /* Layout */
+  --layout-max-width: 1440px;
+  --layout-content-width: 1344px;
+
+  /* Motion */
+  --duration-press: 120ms;
+  --duration-hover: 160ms;
+  --duration-menu: 180ms;
+  --duration-sheet: 320ms;
+  --duration-sheet-exit: 200ms;
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-bg-canvas: var(--palette-neutral-50);
+  --color-bg-surface: var(--palette-neutral-0);
+  --color-bg-raised: var(--palette-neutral-0);
+  --color-bg-sunken: var(--palette-neutral-100);
+  --color-bg-hover: var(--palette-neutral-50);
+  --color-bg-pressed: var(--palette-neutral-100);
+  --color-bg-inverse: var(--palette-neutral-900);
+  --color-action-primary: var(--palette-yellow-400);
+  --color-action-primary-hover: var(--palette-yellow-500);
+  --color-action-secondary: var(--palette-neutral-0);
+  --color-action-secondary-hover: var(--palette-neutral-50);
+  --color-action-danger: var(--palette-red-500);
+  --color-action-disabled: var(--palette-neutral-50);
+  --color-text-primary: var(--palette-neutral-900);
+  --color-text-secondary: var(--palette-neutral-600);
+  --color-text-tertiary: var(--palette-neutral-500);
+  --color-text-disabled: var(--palette-neutral-300);
+  --color-text-on-primary: var(--palette-neutral-950);
+  --color-text-on-brand: var(--palette-neutral-950);
+  --color-text-brand: var(--palette-neutral-900);
+  --color-text-critical: var(--palette-red-600);
+  --color-text-positive: var(--palette-neutral-900);
+  --color-text-attention: var(--palette-yellow-700);
+  --color-text-on-inverse: var(--palette-neutral-25);
+  --color-text-on-critical: var(--palette-neutral-0);
+  --color-text-on-positive: var(--palette-neutral-900);
+  --color-border-subtle: var(--palette-neutral-100);
+  --color-border-default: var(--palette-neutral-150);
+  --color-border-strong: var(--palette-neutral-400);
+  --color-border-focus: var(--palette-neutral-900);
+  --color-border-critical: var(--palette-red-500);
+  --color-border-image: var(--palette-alpha-black-10);
+  --color-border-ring: var(--palette-alpha-black-10);
+  --color-border-selected: var(--palette-neutral-900);
+  --color-brand-signal: var(--palette-yellow-400);
+  --color-brand-signal-subtle: var(--palette-yellow-100);
+  --color-status-critical: var(--palette-red-500);
+  --color-status-positive: var(--palette-neutral-50);
+  --color-status-attention: var(--palette-yellow-400);
+  --color-status-neutral: var(--palette-neutral-50);
+  --color-data-series-1: var(--palette-yellow-400);
+  --color-data-series-2: var(--palette-neutral-600);
+  --color-data-series-3: var(--palette-neutral-300);
+  --color-data-track: var(--palette-neutral-100);
+  --color-data-seq-1: var(--palette-neutral-900);
+  --color-data-seq-2: var(--palette-neutral-700);
+  --color-data-seq-3: var(--palette-neutral-500);
+  --color-data-seq-4: var(--palette-neutral-300);
+  --color-data-seq-5: var(--palette-neutral-150);
+  --color-overlay-scrim: var(--palette-alpha-black-40);
+  --color-shadow-ambient: var(--palette-alpha-black-6);
+  --color-shadow-key: var(--palette-alpha-black-12);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg-canvas: var(--palette-neutral-950);
+  --color-bg-surface: var(--palette-neutral-900);
+  --color-bg-raised: var(--palette-neutral-850);
+  --color-bg-sunken: var(--palette-neutral-1000);
+  --color-bg-hover: var(--palette-neutral-850);
+  --color-bg-pressed: var(--palette-neutral-800);
+  --color-bg-inverse: var(--palette-neutral-25);
+  --color-action-primary: var(--palette-yellow-400);
+  --color-action-primary-hover: var(--palette-yellow-500);
+  --color-action-secondary: var(--palette-neutral-850);
+  --color-action-secondary-hover: var(--palette-neutral-800);
+  --color-action-danger: var(--palette-red-500);
+  --color-action-disabled: var(--palette-neutral-850);
+  --color-text-primary: var(--palette-neutral-25);
+  --color-text-secondary: var(--palette-neutral-150);
+  --color-text-tertiary: var(--palette-neutral-200);
+  --color-text-disabled: var(--palette-neutral-400);
+  --color-text-on-primary: var(--palette-neutral-950);
+  --color-text-on-brand: var(--palette-neutral-950);
+  --color-text-brand: var(--palette-yellow-400);
+  --color-text-critical: var(--palette-red-400);
+  --color-text-positive: var(--palette-neutral-25);
+  --color-text-attention: var(--palette-yellow-400);
+  --color-text-on-inverse: var(--palette-neutral-950);
+  --color-text-on-critical: var(--palette-neutral-0);
+  --color-text-on-positive: var(--palette-neutral-25);
+  --color-border-subtle: var(--palette-neutral-800);
+  --color-border-default: var(--palette-neutral-750);
+  --color-border-strong: var(--palette-neutral-400);
+  --color-border-focus: var(--palette-neutral-25);
+  --color-border-critical: var(--palette-red-400);
+  --color-border-image: var(--palette-alpha-white-10);
+  --color-border-ring: var(--palette-alpha-white-8);
+  --color-border-selected: var(--palette-yellow-400);
+  --color-brand-signal: var(--palette-yellow-400);
+  --color-brand-signal-subtle: var(--palette-yellow-700);
+  --color-status-critical: var(--palette-red-500);
+  --color-status-positive: var(--palette-neutral-850);
+  --color-status-attention: var(--palette-yellow-400);
+  --color-status-neutral: var(--palette-neutral-850);
+  --color-data-series-1: var(--palette-yellow-400);
+  --color-data-series-2: var(--palette-neutral-300);
+  --color-data-series-3: var(--palette-neutral-600);
+  --color-data-track: var(--palette-neutral-800);
+  --color-data-seq-1: var(--palette-neutral-50);
+  --color-data-seq-2: var(--palette-neutral-150);
+  --color-data-seq-3: var(--palette-neutral-300);
+  --color-data-seq-4: var(--palette-neutral-500);
+  --color-data-seq-5: var(--palette-neutral-700);
+  --color-overlay-scrim: var(--palette-alpha-black-60);
+  --color-shadow-ambient: var(--palette-alpha-black-40);
+  --color-shadow-key: var(--palette-alpha-black-60);
+}
+
+/* "system" keeps the OS preference; duplicated on purpose so no script is needed for the first paint. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light'], [data-theme='dark']) {
+    color-scheme: dark;
+    --color-bg-canvas: var(--palette-neutral-950);
+    --color-bg-surface: var(--palette-neutral-900);
+    --color-bg-raised: var(--palette-neutral-850);
+    --color-bg-sunken: var(--palette-neutral-1000);
+    --color-bg-hover: var(--palette-neutral-850);
+    --color-bg-pressed: var(--palette-neutral-800);
+    --color-bg-inverse: var(--palette-neutral-25);
+    --color-action-primary: var(--palette-yellow-400);
+    --color-action-primary-hover: var(--palette-yellow-500);
+    --color-action-secondary: var(--palette-neutral-850);
+    --color-action-secondary-hover: var(--palette-neutral-800);
+    --color-action-danger: var(--palette-red-500);
+    --color-action-disabled: var(--palette-neutral-850);
+    --color-text-primary: var(--palette-neutral-25);
+    --color-text-secondary: var(--palette-neutral-150);
+    --color-text-tertiary: var(--palette-neutral-200);
+    --color-text-disabled: var(--palette-neutral-400);
+    --color-text-on-primary: var(--palette-neutral-950);
+    --color-text-on-brand: var(--palette-neutral-950);
+    --color-text-brand: var(--palette-yellow-400);
+    --color-text-critical: var(--palette-red-400);
+    --color-text-positive: var(--palette-neutral-25);
+    --color-text-attention: var(--palette-yellow-400);
+    --color-text-on-inverse: var(--palette-neutral-950);
+    --color-text-on-critical: var(--palette-neutral-0);
+    --color-text-on-positive: var(--palette-neutral-25);
+    --color-border-subtle: var(--palette-neutral-800);
+    --color-border-default: var(--palette-neutral-750);
+    --color-border-strong: var(--palette-neutral-400);
+    --color-border-focus: var(--palette-neutral-25);
+    --color-border-critical: var(--palette-red-400);
+    --color-border-image: var(--palette-alpha-white-10);
+    --color-border-ring: var(--palette-alpha-white-8);
+    --color-border-selected: var(--palette-yellow-400);
+    --color-brand-signal: var(--palette-yellow-400);
+    --color-brand-signal-subtle: var(--palette-yellow-700);
+    --color-status-critical: var(--palette-red-500);
+    --color-status-positive: var(--palette-neutral-850);
+    --color-status-attention: var(--palette-yellow-400);
+    --color-status-neutral: var(--palette-neutral-850);
+    --color-data-series-1: var(--palette-yellow-400);
+    --color-data-series-2: var(--palette-neutral-300);
+    --color-data-series-3: var(--palette-neutral-600);
+    --color-data-track: var(--palette-neutral-800);
+    --color-data-seq-1: var(--palette-neutral-50);
+    --color-data-seq-2: var(--palette-neutral-150);
+    --color-data-seq-3: var(--palette-neutral-300);
+    --color-data-seq-4: var(--palette-neutral-500);
+    --color-data-seq-5: var(--palette-neutral-700);
+    --color-overlay-scrim: var(--palette-alpha-black-60);
+    --color-shadow-ambient: var(--palette-alpha-black-40);
+    --color-shadow-key: var(--palette-alpha-black-60);
+  }
+}
+
+:root {
+  /* Elevation */
+  --shadow-none: none;
+  --shadow-raised:
+    0 1px 2px var(--color-shadow-ambient), 0 2px 8px -2px var(--color-shadow-ambient);
+  --shadow-overlay: 0 2px 6px var(--color-shadow-ambient), 0 12px 32px -8px var(--color-shadow-key);
+  --shadow-modal: 0 4px 12px var(--color-shadow-ambient), 0 24px 64px -12px var(--color-shadow-key);
+  --shadow-drag: 0 4px 12px var(--color-shadow-ambient), 0 16px 40px -8px var(--color-shadow-key);
+  --shadow-segment: 0 2px 4px var(--color-shadow-ambient), 0 1px 1px var(--color-shadow-ambient);
+  --focus-ring: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-border-focus);
+  --focus-ring-inset: inset 0 0 0 2px var(--color-border-focus);
+  /* Inputs thicken their 1 px border to 2 px on focus or error without shifting the text. */
+  --focus-border: inset 0 0 0 1px var(--color-border-focus);
+  --focus-border-critical: inset 0 0 0 1px var(--color-border-critical);
+  --overlay-darken: inset 0 0 0 999px var(--color-border-ring);
+}
